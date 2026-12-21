@@ -67,6 +67,18 @@ test('checkTitleMatch matches titles regardless of case, articles, and symbols',
   assert.equal(checkTitleMatch('', 'Inception'), false);
 });
 
+test('checkTitleMatch ignores accents and treats & as "and"', () => {
+  assert.equal(checkTitleMatch('Amelie', 'Amélie'), true);
+  assert.equal(checkTitleMatch('leon the professional', 'Léon: The Professional'), true);
+  assert.equal(checkTitleMatch('Y Tu Mama Tambien', 'Y Tu Mamá También'), true);
+  assert.equal(checkTitleMatch('Bahubali 2: The Conclusion', 'Bāhubali 2: The Conclusion'), true);
+  assert.equal(checkTitleMatch('Fast and Furious', 'Fast & Furious'), true);
+  assert.equal(checkTitleMatch('WALL-E', 'WALL·E'), true);
+  // Non-Latin titles must still be guessable (previously normalized to an empty string)
+  assert.equal(normalizeTitle('東京物語').length > 0, true);
+  assert.equal(checkTitleMatch('東京物語', '東京物語'), true);
+});
+
 test('compareReleaseYear accurately returns exact, earlier, and later', () => {
   assert.equal(compareReleaseYear(1994, 1994), 'exact');
   assert.equal(compareReleaseYear(1982, 1994), 'earlier');
@@ -99,6 +111,10 @@ test('getAvailableLetterHints returns remaining letters', () => {
 
   const partialHints = getAvailableLetterHints('JAWS', new Set(['J']));
   assert.deepEqual(partialHints.sort(), ['A', 'S', 'W']);
+});
+
+test('getAvailableLetterHints includes digits so numeric titles can be fully hinted', () => {
+  assert.deepEqual(getAvailableLetterHints('Se7en', new Set(['S', 'E', 'N'])), ['7']);
 });
 
 test('isFilterActive correctly detects when country or decade filters are active', () => {
@@ -359,5 +375,22 @@ test('leaveMultiplayerRoom handles match abandonment and awards forfeit victory'
   assert.equal(res.room?.winnerId, p2, 'Remaining player must be awarded win upon opponent forfeit');
 });
 
+test('selectDistinctSceneScreenshots never returns duplicates or the primary backdrop, even when stills are scarce', () => {
+  const backdrops = [
+    { file_path: '/primary.jpg', iso_639_1: null, width: 1920, aspect_ratio: 1.778 },
+    { file_path: '/s1.jpg', iso_639_1: null, width: 1920, aspect_ratio: 1.778 },
+    { file_path: '/s1.jpg', iso_639_1: null, width: 1920, aspect_ratio: 1.778 },
+    { file_path: '/s2.jpg', iso_639_1: null, width: 1920, aspect_ratio: 1.778 },
+    { file_path: '/s3.jpg', iso_639_1: null, width: 1920, aspect_ratio: 1.778 },
+    { file_path: '/s4.jpg', iso_639_1: null, width: 1920, aspect_ratio: 1.778 },
+    { file_path: '/titled.jpg', iso_639_1: 'en', width: 1920, aspect_ratio: 1.778 },
+  ];
+  // Only 4 clean non-primary stills: must refuse rather than pad with the promo or a repeat
+  assert.deepEqual(selectDistinctSceneScreenshots(backdrops, '/primary.jpg', 5), []);
 
-
+  const enough = [...backdrops, { file_path: '/s5.jpg', iso_639_1: null, width: 1920, aspect_ratio: 1.778 }];
+  const picked = selectDistinctSceneScreenshots(enough, '/primary.jpg', 5);
+  assert.equal(picked.length, 5);
+  assert.equal(new Set(picked).size, 5);
+  assert.equal(picked.some((u) => u.includes('primary') || u.includes('titled')), false);
+});

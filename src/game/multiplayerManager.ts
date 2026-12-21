@@ -55,6 +55,12 @@ export function sanitizeMovieForClient(movie: Movie): MultiplayerMovieSafe {
   };
 }
 
+function lookupTitleById(id: string): string {
+  const clean = (id || '').trim().replace(/^tmdb-/, '');
+  const match = MOVIE_DATABASE.find((m) => m.id === id || m.id.replace(/^tmdb-/, '') === clean);
+  return match?.title || '';
+}
+
 async function getInternalRoomRecord(code: string): Promise<InternalRoomRecord | null> {
   const normCode = code.trim().toUpperCase();
   const cached = rooms.get(normCode);
@@ -67,10 +73,12 @@ async function getInternalRoomRecord(code: string): Promise<InternalRoomRecord |
     ]);
 
     if (remoteState) {
+      // Every duel movie comes from MOVIE_DATABASE, so its title can always be recovered by id.
+      // (Previously this fell back to tagline blank words, so correct guesses were rejected.)
       const secretTitles =
         remoteSecrets ||
         cached?.secretTitles ||
-        remoteState.movieList.map((m) => m.tagline?.blank || '');
+        remoteState.movieList.map((m) => lookupTitleById(m.id));
 
       const record: InternalRoomRecord = {
         state: remoteState,
@@ -101,7 +109,9 @@ async function persistRoomRecord(record: InternalRoomRecord): Promise<void> {
 
 export async function createMultiplayerRoom(
   hostName: string,
-  filters: MovieFilters = { countries: [], decades: [] }
+  filters: MovieFilters = { countries: [], decades: [] },
+  // Optional server-side hook to swap archive screenshots for verified text-free TMDB stills
+  prepareMovies?: (movies: Movie[]) => Promise<Movie[]>
 ): Promise<{ code: string; playerId: string; room: RoomState }> {
   // Clean up stale rooms older than 2 hours
   const twoHoursAgo = Date.now() - 2 * 60 * 60 * 1000;
@@ -129,7 +139,14 @@ export async function createMultiplayerRoom(
     [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
   }
 
-  const selectedMovies = shuffled.slice(0, 30);
+  let selectedMovies = shuffled.slice(0, 30);
+  if (prepareMovies) {
+    try {
+      selectedMovies = await prepareMovies(selectedMovies);
+    } catch (err) {
+      console.warn('Could not refresh duel screenshots, using archive stills:', err);
+    }
+  }
   const secretTitles = selectedMovies.map((m) => m.title);
   const safeMovies = selectedMovies.map(sanitizeMovieForClient);
 

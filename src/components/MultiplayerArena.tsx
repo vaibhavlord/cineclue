@@ -1,7 +1,9 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { RoomState, MultiplayerMovieSafe } from '../types/multiplayer';
-import { POPULAR_TITLES_CATALOG } from '../data/movies';
-import { submitGuess, leaveRoom } from '../services/multiplayerService';
+import { usePopularTitlesCatalog } from '../data/movieDataLoader';
+import { SceneImage } from './SceneImage';
+import { foldForSearch } from '../game/rules';
+import { submitGuess, leaveRoom, fetchRoom } from '../services/multiplayerService';
 import { subscribeToMultiplayerRoom } from '../services/firebase';
 import {
   playProjectorClick,
@@ -42,6 +44,7 @@ export const MultiplayerArena: React.FC<MultiplayerArenaProps> = ({
   soundEnabled,
   onToggleSound,
 }) => {
+  const popularTitlesCatalog = usePopularTitlesCatalog();
   const [room, setRoom] = useState<RoomState>(initialRoom);
   const [secondsRemaining, setSecondsRemaining] = useState<number>(60);
   const [searchTerm, setSearchTerm] = useState<string>('');
@@ -61,6 +64,17 @@ export const MultiplayerArena: React.FC<MultiplayerArenaProps> = ({
   const inputRef = useRef<HTMLInputElement>(null);
   const prevMovieIndexRef = useRef<number>(initialRoom.currentMovieIndex);
 
+  // Keep the latest callback in a ref so a new parent render doesn't tear down and
+  // re-create the real-time subscription (the parent passes an inline arrow function).
+  const onMatchFinishedRef = useRef(onMatchFinished);
+  onMatchFinishedRef.current = onMatchFinished;
+  const finishReportedRef = useRef(false);
+  const reportMatchFinished = (finalRoom: RoomState) => {
+    if (finishReportedRef.current) return;
+    finishReportedRef.current = true;
+    onMatchFinishedRef.current(finalRoom);
+  };
+
   // Subscribe to real-time room changes
   useEffect(() => {
     const unsubscribe = subscribeToMultiplayerRoom(room.code, (updatedRoom) => {
@@ -68,14 +82,14 @@ export const MultiplayerArena: React.FC<MultiplayerArenaProps> = ({
 
       // Check if match ended or abandoned
       if (updatedRoom.status === 'ended' || updatedRoom.status === 'abandoned') {
-        onMatchFinished(updatedRoom);
+        reportMatchFinished(updatedRoom);
       }
     });
 
     return () => {
       unsubscribe();
     };
-  }, [room.code, onMatchFinished]);
+  }, [room.code]);
 
   // Synchronized countdown timer based on server room.matchEndTime
   useEffect(() => {
@@ -85,15 +99,28 @@ export const MultiplayerArena: React.FC<MultiplayerArenaProps> = ({
       const remaining = Math.max(0, Math.ceil((room.matchEndTime - now) / 1000));
       setSecondsRemaining(remaining);
 
-      if (remaining <= 0 && room.status === 'playing') {
-        // Time expired, let server state resolve
+      if (remaining <= 0 && room.status === 'playing' && !finalizeRequested) {
+        // The server only finalizes a room when it is asked about it, and with Firestore
+        // real-time sync nobody polls it. Ask once so the match actually ends at 0:00.
+        finalizeRequested = true;
+        fetchRoom(room.code)
+          .then((latest) => {
+            if (latest && (latest.status === 'ended' || latest.status === 'abandoned')) {
+              setRoom(latest);
+              reportMatchFinished(latest);
+            }
+          })
+          .catch(() => {
+            // Next snapshot/poll will resolve it
+          });
       }
     };
 
+    let finalizeRequested = false;
     updateCountdown();
     const interval = setInterval(updateCountdown, 250);
     return () => clearInterval(interval);
-  }, [room.matchEndTime, room.status]);
+  }, [room.matchEndTime, room.status, room.code]);
 
   // Auto-progress revealed scene count every 9 seconds for the current movie
   const currentMovieIndex = room.currentMovieIndex;
@@ -124,6 +151,17 @@ export const MultiplayerArena: React.FC<MultiplayerArenaProps> = ({
     return () => clearInterval(sceneInterval);
   }, [currentMovieIndex]);
 
+  // Preload this film's and the next film's scenes so a solve flips to the next film instantly
+  useEffect(() => {
+    for (const idx of [currentMovieIndex, currentMovieIndex + 1]) {
+      for (const url of room.movieList[idx]?.screenshots || []) {
+        const img = new Image();
+        img.decoding = 'async';
+        img.src = url;
+      }
+    }
+  }, [currentMovieIndex, room.movieList]);
+
   // Close dropdown when clicking outside
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
@@ -143,11 +181,11 @@ export const MultiplayerArena: React.FC<MultiplayerArenaProps> = ({
   // Filter autocomplete suggestions
   const filteredSuggestions = useMemo(() => {
     if (!searchTerm.trim() || searchTerm.length < 2) return [];
-    const query = searchTerm.toLowerCase().trim();
-    return POPULAR_TITLES_CATALOG.filter((item) =>
-      item.title.toLowerCase().includes(query)
+    const query = foldForSearch(searchTerm.trim());
+    return popularTitlesCatalog.filter((item) =>
+      foldForSearch(item.title).includes(query)
     ).slice(0, 6);
-  }, [searchTerm]);
+  }, [searchTerm, popularTitlesCatalog]);
 
   const currentMovie: MultiplayerMovieSafe | undefined = room.movieList[currentMovieIndex];
 
@@ -185,7 +223,7 @@ export const MultiplayerArena: React.FC<MultiplayerArenaProps> = ({
         if (res.room) {
           setRoom(res.room);
           if (res.room.status === 'ended') {
-            onMatchFinished(res.room);
+            reportMatchFinished(res.room);
           }
         }
       } else {
@@ -197,7 +235,7 @@ export const MultiplayerArena: React.FC<MultiplayerArenaProps> = ({
         if (res.room) {
           setRoom(res.room);
           if (res.room.status === 'ended') {
-            onMatchFinished(res.room);
+            reportMatchFinished(res.room);
           }
         }
       }
@@ -388,13 +426,11 @@ export const MultiplayerArena: React.FC<MultiplayerArenaProps> = ({
             <div className="relative w-full aspect-video bg-[#0E0E0E] flex items-center justify-center overflow-hidden">
               {currentSceneUrl ? (
                 <>
-                  <img
+                  <SceneImage
                     key={`mp-scene-${currentMovieIndex}-${activeSceneTab}`}
                     src={currentSceneUrl}
                     alt={`Movie scene ${activeSceneTab}`}
-                    referrerPolicy="no-referrer"
                     className="w-full h-full object-cover select-none block"
-                    draggable={false}
                   />
 
                   <button

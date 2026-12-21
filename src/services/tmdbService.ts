@@ -1,5 +1,5 @@
 import { Movie, MovieFilters } from '../types/movie';
-import { MOVIE_DATABASE } from '../data/movies';
+import { loadMovieData } from '../data/movieDataLoader';
 import { DEFAULT_FILTERS } from '../data/filterOptions';
 import { matchesMovieFilters, normalizeTitle, selectNonRepeatingMovie } from '../game/rules';
 
@@ -98,37 +98,6 @@ export function markMovieAsSeen(id: string, title?: string): void {
   }
 }
 
-export function clearSeenMoviePool(poolIdsToClear: string[], keepIds: string[] = []): void {
-  const keepSet = new Set(keepIds.flatMap((id) => [id.trim(), normalizeMovieId(id)]));
-  const clearSet = new Set(poolIdsToClear.flatMap((id) => [id.trim(), normalizeMovieId(id)]));
-
-  for (const id of Array.from(inMemorySeenIds)) {
-    const norm = normalizeMovieId(id);
-    if ((clearSet.has(id) || clearSet.has(norm)) && !keepSet.has(id) && !keepSet.has(norm)) {
-      inMemorySeenIds.delete(id);
-    }
-  }
-
-  for (const m of MOVIE_DATABASE) {
-    const norm = normalizeMovieId(m.id);
-    if ((clearSet.has(m.id) || clearSet.has(norm)) && !keepSet.has(m.id) && !keepSet.has(norm)) {
-      const normTitle = normalizeTitle(m.title);
-      if (normTitle) inMemorySeenTitles.delete(normTitle);
-    }
-  }
-
-  if (typeof window === 'undefined') return;
-  try {
-    const current = getSeenMovieIds().filter((id) => {
-      const norm = normalizeMovieId(id);
-      return (!clearSet.has(id) && !clearSet.has(norm)) || keepSet.has(id) || keepSet.has(norm);
-    });
-    localStorage.setItem(SEEN_MOVIES_STORAGE_KEY, JSON.stringify(current));
-  } catch {
-    // Ignore storage errors
-  }
-}
-
 export function resetSeenMovies(): void {
   inMemorySeenIds.clear();
   inMemorySeenTitles.clear();
@@ -145,6 +114,24 @@ export function resetSeenMovies(): void {
 let cachedNextMovie: Movie | null = null;
 let cachedFiltersKey = '';
 let prefetchGeneration = 0;
+// The prefetch request currently in flight, so a fast "Next Movie" click can reuse it
+// instead of firing a second, slower request.
+let inflightPrefetch: { key: string; generation: number; promise: Promise<Movie | null> } | null = null;
+
+// How many recently seen ids/titles are sent to the server so it never serves them again
+const MAX_EXCLUDED_IDS = 400;
+const MAX_EXCLUDED_TITLES = 150;
+
+/** Download a movie's 5 scene photos in the background so they appear instantly. */
+export function preloadMovieImages(movie: Movie | null | undefined): void {
+  if (typeof window === 'undefined' || !movie?.screenshots) return;
+  for (const url of movie.screenshots) {
+    if (!url) continue;
+    const img = new Image();
+    img.decoding = 'async';
+    img.src = url;
+  }
+}
 
 function buildFilterKey(filters?: MovieFilters): string {
   if (!filters) return '|';
@@ -165,6 +152,15 @@ export function clearMoviePrefetchCache(): void {
   cachedNextMovie = null;
   cachedFiltersKey = '';
   prefetchGeneration += 1;
+  inflightPrefetch = null;
+}
+
+function isUsableCachedMovie(movie: Movie | null, excluded: string[], filters: MovieFilters): movie is Movie {
+  return Boolean(
+    movie &&
+      !isMovieAlreadyExcluded(movie, excluded) &&
+      matchesMovieFilters(movie, filters)
+  );
 }
 
 function isMovieAlreadyExcluded(movie: Movie, excludedIds: Iterable<string>): boolean {
@@ -204,27 +200,32 @@ export async function fetchRandomTmdbMovie(
   const seenTitles = getSeenMovieTitles();
   const allExcluded = Array.from(new Set([...seenIds, ...customExcludeIds]));
 
-  // 1. If we already have a pre-fetched movie matching active filters and not excluded, use it and mark it seen!
-  if (
-    cachedNextMovie &&
-    cachedFiltersKey === currentKey &&
-    !isMovieAlreadyExcluded(cachedNextMovie, allExcluded) &&
-    !customExcludeIds.includes(cachedNextMovie.id) &&
-    !customExcludeIds.map(normalizeMovieId).includes(normalizeMovieId(cachedNextMovie.id)) &&
-    matchesMovieFilters(cachedNextMovie, activeFilters)
-  ) {
-    const movieToReturn = cachedNextMovie;
+  const takeMovie = (movie: Movie): Movie => {
     cachedNextMovie = null;
-    markMovieAsSeen(movieToReturn.id, movieToReturn.title);
-    prefetchNextTmdbMovie([...allExcluded, movieToReturn.id], activeFilters);
-    return movieToReturn;
+    markMovieAsSeen(movie.id, movie.title);
+    prefetchNextTmdbMovie([...allExcluded, movie.id], activeFilters);
+    return movie;
+  };
+
+  // 1. If we already have a pre-fetched movie matching active filters and not excluded, use it
+  if (cachedFiltersKey === currentKey && isUsableCachedMovie(cachedNextMovie, allExcluded, activeFilters)) {
+    return takeMovie(cachedNextMovie);
+  }
+
+  // 2. A prefetch for these filters is still loading: wait for it rather than starting over
+  if (inflightPrefetch && inflightPrefetch.key === currentKey) {
+    const pending = inflightPrefetch;
+    const prefetched = await pending.promise;
+    if (pending.generation === prefetchGeneration && isUsableCachedMovie(prefetched, allExcluded, activeFilters)) {
+      return takeMovie(prefetched);
+    }
   }
 
   // Clear any stale cached movie that did not match current filters or exclusions
   cachedNextMovie = null;
 
-  const excludeParam = allExcluded.slice(-150).join(',');
-  const excludeTitlesParam = seenTitles.slice(-100).map((t) => encodeURIComponent(t)).join('|');
+  const excludeParam = allExcluded.slice(-MAX_EXCLUDED_IDS).join(',');
+  const excludeTitlesParam = seenTitles.slice(-MAX_EXCLUDED_TITLES).map((t) => encodeURIComponent(t)).join('|');
 
   const queryParams = new URLSearchParams();
   if (excludeParam) queryParams.set('exclude', excludeParam);
@@ -256,6 +257,7 @@ export async function fetchRandomTmdbMovie(
   }
 
   // Seamless fallback so the game never stalls or displays an error popup
+  const { MOVIE_DATABASE } = await loadMovieData();
   const fallback = selectNonRepeatingMovie(
     MOVIE_DATABASE,
     activeFilters,
@@ -264,7 +266,7 @@ export async function fetchRandomTmdbMovie(
   ).movie;
 
   markMovieAsSeen(fallback.id, fallback.title);
-  prefetchNextTmdbMovie([...customExcludeIds, fallback.id], activeFilters);
+  prefetchNextTmdbMovie([...allExcluded, fallback.id], activeFilters);
   return fallback;
 }
 
@@ -281,44 +283,49 @@ export async function prefetchNextTmdbMovie(
   };
   const targetKey = buildFilterKey(activeFilters);
   const myGeneration = ++prefetchGeneration;
+  cachedNextMovie = null;
 
-  try {
-    const seenIds = getSeenMovieIds();
-    const seenTitles = getSeenMovieTitles();
-    const allExcluded = Array.from(new Set([...seenIds, ...excludedIds]));
-    const excludeParam = allExcluded.slice(-150).join(',');
-    const excludeTitlesParam = seenTitles.slice(-100).map((t) => encodeURIComponent(t)).join('|');
+  const promise = (async (): Promise<Movie | null> => {
+    try {
+      const seenIds = getSeenMovieIds();
+      const seenTitles = getSeenMovieTitles();
+      const allExcluded = Array.from(new Set([...seenIds, ...excludedIds]));
+      const excludeParam = allExcluded.slice(-MAX_EXCLUDED_IDS).join(',');
+      const excludeTitlesParam = seenTitles.slice(-MAX_EXCLUDED_TITLES).map((t) => encodeURIComponent(t)).join('|');
 
-    const queryParams = new URLSearchParams();
-    if (excludeParam) queryParams.set('exclude', excludeParam);
-    if (excludeTitlesParam) queryParams.set('excludeTitles', excludeTitlesParam);
-    if (activeFilters.countries.length > 0) {
-      queryParams.set('countries', activeFilters.countries.join(','));
-    }
-    if (activeFilters.decades.length > 0) {
-      queryParams.set('decades', activeFilters.decades.join(','));
-    }
-    queryParams.set('_t', String(Date.now() + 1));
-
-    const res = await fetch(`/api/tmdb/random-movie?${queryParams.toString()}`, {
-      cache: 'no-store',
-    });
-    if (myGeneration !== prefetchGeneration) return;
-
-    if (res.ok) {
-      const data = await res.json();
-      if (
-        myGeneration === prefetchGeneration &&
-        data?.movie &&
-        !isMovieAlreadyExcluded(data.movie, allExcluded) &&
-        matchesMovieFilters(data.movie, activeFilters)
-      ) {
-        cachedNextMovie = data.movie;
-        cachedFiltersKey = targetKey;
+      const queryParams = new URLSearchParams();
+      if (excludeParam) queryParams.set('exclude', excludeParam);
+      if (excludeTitlesParam) queryParams.set('excludeTitles', excludeTitlesParam);
+      if (activeFilters.countries.length > 0) {
+        queryParams.set('countries', activeFilters.countries.join(','));
       }
+      if (activeFilters.decades.length > 0) {
+        queryParams.set('decades', activeFilters.decades.join(','));
+      }
+      queryParams.set('_t', String(Date.now() + 1));
+
+      const res = await fetch(`/api/tmdb/random-movie?${queryParams.toString()}`, {
+        cache: 'no-store',
+      });
+      if (!res.ok) return null;
+      const data = await res.json();
+      const movie: Movie | null = data?.movie || null;
+      if (!isUsableCachedMovie(movie, allExcluded, activeFilters)) return null;
+      return movie;
+    } catch {
+      // Ignore prefetch background errors
+      return null;
     }
-  } catch {
-    // Ignore prefetch background errors
+  })();
+
+  inflightPrefetch = { key: targetKey, generation: myGeneration, promise };
+  const movie = await promise;
+  if (inflightPrefetch?.promise === promise) inflightPrefetch = null;
+
+  if (movie && myGeneration === prefetchGeneration) {
+    cachedNextMovie = movie;
+    cachedFiltersKey = targetKey;
+    // Warm the browser cache so the next round's photos show instantly
+    preloadMovieImages(movie);
   }
 }
-

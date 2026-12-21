@@ -3,9 +3,13 @@ import express from "express";
 import dotenv from "dotenv";
 
 // src/game/rules.ts
+function foldForSearch(text) {
+  if (!text) return "";
+  return text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+}
 function normalizeTitle(title) {
   if (!title) return "";
-  return title.toLowerCase().trim().replace(/^the\s+/, "").replace(/^a\s+/, "").replace(/^an\s+/, "").replace(/[^a-z0-9]/g, "");
+  return foldForSearch(title).trim().replace(/&/g, " and ").replace(/^the\s+/, "").replace(/^a\s+/, "").replace(/^an\s+/, "").replace(/[^\p{L}\p{N}]/gu, "");
 }
 function checkTitleMatch(guess, target) {
   if (!guess || !target) return false;
@@ -53,11 +57,11 @@ function selectDistinctSceneScreenshots(backdrops, primaryBackdropPath, required
       textlessStills.push(b);
     }
   }
-  if (textlessStills.length < requiredCount) {
+  const withoutPrimary = primaryBackdropPath ? textlessStills.filter((b) => b.file_path !== primaryBackdropPath) : textlessStills;
+  if (withoutPrimary.length < requiredCount) {
     return [];
   }
-  const withoutPrimary = primaryBackdropPath ? textlessStills.filter((b) => b.file_path !== primaryBackdropPath) : textlessStills;
-  let scenePool = withoutPrimary.length >= requiredCount ? withoutPrimary : textlessStills;
+  let scenePool = withoutPrimary;
   if (scenePool.length >= requiredCount + 3) {
     scenePool = scenePool.slice(2);
   } else if (scenePool.length >= requiredCount + 1) {
@@ -38301,6 +38305,11 @@ function sanitizeMovieForClient(movie) {
     backdropUrl: movie.backdropUrl
   };
 }
+function lookupTitleById(id) {
+  const clean = (id || "").trim().replace(/^tmdb-/, "");
+  const match = MOVIE_DATABASE.find((m) => m.id === id || m.id.replace(/^tmdb-/, "") === clean);
+  return match?.title || "";
+}
 async function getInternalRoomRecord(code) {
   const normCode = code.trim().toUpperCase();
   const cached = rooms.get(normCode);
@@ -38310,7 +38319,7 @@ async function getInternalRoomRecord(code) {
       fetchRoomSecretsFromFirestore(normCode)
     ]);
     if (remoteState) {
-      const secretTitles = remoteSecrets || cached?.secretTitles || remoteState.movieList.map((m) => m.tagline?.blank || "");
+      const secretTitles = remoteSecrets || cached?.secretTitles || remoteState.movieList.map((m) => lookupTitleById(m.id));
       const record = {
         state: remoteState,
         secretTitles
@@ -38333,7 +38342,7 @@ async function persistRoomRecord(record) {
     console.warn("Could not persist room record to Firestore:", err);
   }
 }
-async function createMultiplayerRoom(hostName, filters = { countries: [], decades: [] }) {
+async function createMultiplayerRoom(hostName, filters = { countries: [], decades: [] }, prepareMovies) {
   const twoHoursAgo = Date.now() - 2 * 60 * 60 * 1e3;
   for (const [c, r] of rooms.entries()) {
     if (r.state.createdAt < twoHoursAgo) {
@@ -38352,7 +38361,14 @@ async function createMultiplayerRoom(hostName, filters = { countries: [], decade
     const j = Math.floor(Math.random() * (i + 1));
     [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
   }
-  const selectedMovies = shuffled.slice(0, 30);
+  let selectedMovies = shuffled.slice(0, 30);
+  if (prepareMovies) {
+    try {
+      selectedMovies = await prepareMovies(selectedMovies);
+    } catch (err) {
+      console.warn("Could not refresh duel screenshots, using archive stills:", err);
+    }
+  }
   const secretTitles = selectedMovies.map((m) => m.title);
   const safeMovies = selectedMovies.map(sanitizeMovieForClient);
   const hostPlayer = {
@@ -38625,7 +38641,11 @@ app.use((req, res, next) => {
   }
   next();
 });
-app.get(["/", "/api", "/api/index"], (req, res) => {
+app.get(["/", "/api", "/api/index"], (req, res, next) => {
+  if (req.path === "/" && req.accepts(["html", "json"]) === "html") {
+    next();
+    return;
+  }
   const hasKey = Boolean(process.env.TMDB_API_KEY && process.env.TMDB_API_KEY.trim().length > 0);
   res.json({
     status: "ok",
@@ -38661,9 +38681,9 @@ app.get(["/api/tmdb/search", "/tmdb/search"], async (req, res) => {
   }
   const apiKey = process.env.TMDB_API_KEY;
   if (!apiKey || apiKey.trim().length === 0) {
-    const qLower = query.toLowerCase();
+    const qLower = foldForSearch(query);
     const localMatches = POPULAR_TITLES_CATALOG.filter(
-      (m) => m.title.toLowerCase().includes(qLower)
+      (m) => foldForSearch(m.title).includes(qLower)
     ).slice(0, 10);
     res.json({ results: localMatches });
     return;
@@ -38675,9 +38695,9 @@ app.get(["/api/tmdb/search", "/tmdb/search"], async (req, res) => {
       )}&include_adult=false&page=1`
     );
     if (!tmdbRes.ok) {
-      const qLower = query.toLowerCase();
+      const qLower = foldForSearch(query);
       const localMatches = POPULAR_TITLES_CATALOG.filter(
-        (m) => m.title.toLowerCase().includes(qLower)
+        (m) => foldForSearch(m.title).includes(qLower)
       ).slice(0, 10);
       res.json({ results: localMatches });
       return;
@@ -38691,9 +38711,9 @@ app.get(["/api/tmdb/search", "/tmdb/search"], async (req, res) => {
     }));
     res.json({ results });
   } catch (error) {
-    const qLower = query.toLowerCase();
+    const qLower = foldForSearch(query);
     const localMatches = POPULAR_TITLES_CATALOG.filter(
-      (m) => m.title.toLowerCase().includes(qLower)
+      (m) => foldForSearch(m.title).includes(qLower)
     ).slice(0, 10);
     res.json({ results: localMatches });
   }
@@ -38707,14 +38727,150 @@ function normalizeOriginCountry(originCountries, productionCountries) {
   }
   return "US";
 }
+function redactTitle(text, title) {
+  if (!text || !title || title.trim().length < 2) return text;
+  const escaped = title.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return text.replace(new RegExp(escaped, "gi"), "______");
+}
 function deriveDecade(year) {
   if (year < 1970) return "classic";
   const decStart = Math.floor(year / 10) * 10;
   return `${decStart}s`;
 }
+var TMDB_TIMEOUT_MS = 4500;
+var TMDB_HEADERS = {
+  "User-Agent": "CineClue/1.0 (Mystery Movie Deduction Game)",
+  Accept: "application/json"
+};
+async function tmdbJson(url) {
+  try {
+    const res = await fetch(url, {
+      headers: TMDB_HEADERS,
+      signal: AbortSignal.timeout(TMDB_TIMEOUT_MS)
+    });
+    if (!res.ok) return null;
+    return await res.json();
+  } catch {
+    return null;
+  }
+}
+function backdropFilePath(url) {
+  if (!url) return null;
+  const file = url.split("/").pop();
+  return file ? `/${file}` : null;
+}
+function hasFiveUniqueShots(shots) {
+  return shots.length >= 5 && new Set(shots.slice(0, 5)).size === 5;
+}
+var discoverPageCountCache = /* @__PURE__ */ new Map();
+var textlessStillsCache = /* @__PURE__ */ new Map();
+async function fetchTextlessStills(tmdbId, primaryBackdropPath, apiKey) {
+  const id = tmdbId.replace(/^tmdb-/, "");
+  const cached = textlessStillsCache.get(id);
+  if (cached) return cached;
+  const data = await tmdbJson(`https://api.themoviedb.org/3/movie/${id}/images?api_key=${apiKey}`);
+  const stills = data ? selectDistinctSceneScreenshots(data.backdrops || [], primaryBackdropPath, 5) : [];
+  const result = hasFiveUniqueShots(stills) ? stills : [];
+  if (data) {
+    if (textlessStillsCache.size > 3e3) textlessStillsCache.clear();
+    textlessStillsCache.set(id, result);
+  }
+  return result;
+}
+async function withVerifiedStills(movie, apiKey) {
+  if (!apiKey || !/^tmdb-\d+$/.test(movie.id)) return movie;
+  const stills = await fetchTextlessStills(movie.id, backdropFilePath(movie.backdropUrl), apiKey);
+  return stills.length === 5 ? { ...movie, screenshots: stills } : movie;
+}
+async function prepareArchiveMovies(movies) {
+  const apiKey = process.env.TMDB_API_KEY?.trim();
+  if (!apiKey) return movies;
+  return Promise.all(movies.map((m) => withVerifiedStills(m, apiKey)));
+}
+function buildMovieFromDetails(details, screenshots) {
+  if (!details?.id || !details.title || !hasFiveUniqueShots(screenshots)) return null;
+  const credits = details.credits || { cast: [], crew: [] };
+  const directorObj = (credits.crew || []).find((c) => c.job === "Director");
+  const directorName = directorObj ? directorObj.name : "Unknown Director";
+  const movieYear = details.release_date ? parseInt(details.release_date.split("-")[0], 10) : 2e3;
+  const movieCountry = normalizeOriginCountry(details.origin_country, details.production_countries);
+  const movieDecade = deriveDecade(movieYear);
+  const genres = (details.genres || []).map((g) => g.name);
+  const overview = redactTitle(details.overview || "", details.title || "");
+  const tagline = redactTitle(details.tagline || "", details.title || "");
+  let taglinePrompt = tagline || (overview ? `${overview.slice(0, 90)}...` : "A story worth remembering.");
+  let blankWord = "cinema";
+  let fullTagline = taglinePrompt;
+  if (tagline && tagline.trim().length > 10) {
+    const words = tagline.match(/[A-Za-z]+/g) || [];
+    const longest = [...words].sort((a, b) => b.length - a.length)[0];
+    if (longest && longest.length >= 3) {
+      blankWord = longest;
+      taglinePrompt = tagline.replace(new RegExp(`\\b${longest}\\b`), "______");
+    }
+    fullTagline = tagline;
+  }
+  const castDossier = (credits.cast || []).slice(0, 3).map((member) => {
+    const nameParts = (member.name || "").split(" ");
+    const initials = nameParts.map((p) => p[0]).join("").toUpperCase().slice(0, 3);
+    return {
+      archetype: member.character || "Supporting Role",
+      characterDescription: `Portrayed by ${initials} in a defining performance.`,
+      actorInitials: initials
+    };
+  });
+  const budgetFormatted = details.budget > 0 ? `$${Math.round(details.budget / 1e6)}M Budget` : details.revenue > 0 ? `$${Math.round(details.revenue / 1e6)}M Box Office` : "Box office undisclosed";
+  return {
+    id: `tmdb-${details.id}`,
+    title: details.title,
+    year: movieYear,
+    decade: movieDecade,
+    country: movieCountry,
+    director: directorName,
+    genres: genres.length > 0 ? genres : ["Drama"],
+    difficulty: "Cinephile",
+    emojiCryptogram: "\u{1F3AC} \u2B50 \u{1F37F}",
+    tagline: { prompt: taglinePrompt, blank: blankWord, full: fullTagline },
+    quote: {
+      dialogue: overview ? overview.slice(0, 140) + "..." : "A remarkable scene.",
+      speakerRole: "Narrative Voice",
+      context: `Released in ${movieYear}`
+    },
+    minimalistArt: {
+      primaryBg: "#1C1C1B",
+      accentColor: "#EC5A49",
+      themeSymbol: "Film",
+      description: overview || "A cinema masterwork."
+    },
+    castDossier: castDossier.length > 0 ? castDossier : [{ archetype: "Lead Character", characterDescription: "The central protagonist.", actorInitials: "PRO" }],
+    boxOfficeTrivia: {
+      oscars: details.vote_average ? `${details.vote_average.toFixed(1)}/10 TMDB Rating` : "Critically Acclaimed",
+      budgetOrGross: budgetFormatted,
+      secretTrivia: overview ? overview.slice(0, 160) + "..." : "A must-see cinematic experience."
+    },
+    screenshots: screenshots.slice(0, 5),
+    posterUrl: details.poster_path ? `https://image.tmdb.org/t/p/w500${details.poster_path}` : null,
+    backdropUrl: details.backdrop_path ? `https://image.tmdb.org/t/p/w1280${details.backdrop_path}` : null
+  };
+}
+function firstNonNull(promises) {
+  return new Promise((resolve) => {
+    let pending = promises.length;
+    if (pending === 0) resolve(null);
+    for (const p of promises) {
+      p.then((value) => {
+        if (value) resolve(value);
+      }).catch(() => {
+      }).finally(() => {
+        pending -= 1;
+        if (pending === 0) resolve(null);
+      });
+    }
+  });
+}
 app.get(["/api/tmdb/random-movie", "/tmdb/random-movie"], async (req, res) => {
-  const apiKey = process.env.TMDB_API_KEY;
-  let reqFilters = { countries: [], decades: [] };
+  const apiKey = process.env.TMDB_API_KEY?.trim();
+  const reqFilters = { countries: [], decades: [] };
   if (req.query.countries) {
     reqFilters.countries = req.query.countries.split(",").filter(Boolean);
   }
@@ -38735,218 +38891,101 @@ app.get(["/api/tmdb/random-movie", "/tmdb/random-movie"], async (req, res) => {
   if (req.query.excludeTitles) {
     const rawTitles = req.query.excludeTitles.split("|").filter(Boolean);
     for (const t of rawTitles) {
-      const norm = normalizeTitle(decodeURIComponent(t));
+      let decoded = t;
+      try {
+        decoded = decodeURIComponent(t);
+      } catch {
+      }
+      const norm = normalizeTitle(decoded);
       if (norm) excludedTitles.add(norm);
     }
   }
-  const serveOfflineFallback = () => {
-    const selection = selectNonRepeatingMovie(
-      MOVIE_DATABASE,
-      reqFilters,
-      excludedIds,
-      rawExcludes.slice(-10)
-    );
-    res.json({
-      movie: selection.movie,
-      source: "offline-archive"
-    });
+  const isExcluded = (m) => {
+    const idStr = String(m.id).replace(/^tmdb-/, "");
+    if (excludedIds.has(idStr) || excludedIds.has(`tmdb-${idStr}`)) return true;
+    const norm = normalizeTitle(m.title || "");
+    return Boolean(norm && excludedTitles.has(norm));
   };
-  if (!apiKey || apiKey.trim().length === 0) {
-    serveOfflineFallback();
+  const serveOfflineFallback = async () => {
+    const selection = selectNonRepeatingMovie(MOVIE_DATABASE, reqFilters, excludedIds, rawExcludes.slice(-10));
+    const movie = await withVerifiedStills(selection.movie, apiKey);
+    res.json({ movie, source: "offline-archive" });
+  };
+  if (!apiKey) {
+    await serveOfflineFallback();
     return;
   }
-  const hasCountryFilter = reqFilters.countries.length > 0;
-  const hasDecadeFilter = reqFilters.decades.length > 0;
-  let originCountryParam = "";
-  if (hasCountryFilter) {
-    originCountryParam = `&with_origin_country=${reqFilters.countries.map((c) => encodeURIComponent(c.trim())).join("|")}`;
-  }
-  let releaseDateFilter = "";
-  if (hasDecadeFilter) {
-    const selectedDecade = reqFilters.decades[Math.floor(Math.random() * reqFilters.decades.length)];
-    if (selectedDecade === "classic") {
-      releaseDateFilter = "&primary_release_date.lte=1969-12-31";
-    } else {
-      const startYear = parseInt(selectedDecade, 10);
-      if (!isNaN(startYear)) {
-        releaseDateFilter = `&primary_release_date.gte=${startYear}-01-01&primary_release_date.lte=${startYear + 9}-12-31`;
-      }
-    }
-  }
-  const tmdbHeaders = {
-    "User-Agent": "CineClue/1.0 (Mystery Movie Deduction Game)",
-    "Accept": "application/json"
-  };
-  const sortOptions = ["popularity.desc", "vote_count.desc"];
-  const chosenSort = sortOptions[Math.floor(Math.random() * sortOptions.length)];
-  const voteCountThreshold = hasCountryFilter || hasDecadeFilter ? 10 : 30;
   try {
-    const discoverUrl = `https://api.themoviedb.org/3/discover/movie?api_key=${apiKey}&sort_by=${chosenSort}&vote_count.gte=${voteCountThreshold}&include_adult=false&include_video=false&page=1${originCountryParam}${releaseDateFilter}`;
-    const discRes = await fetch(discoverUrl, { headers: tmdbHeaders });
-    if (!discRes.ok) {
-      serveOfflineFallback();
-      return;
-    }
-    const discData = await discRes.json();
-    let results = discData.results || [];
-    const totalPages = Math.min(Number(discData.total_pages) || 1, 200);
-    if (totalPages > 1) {
-      const randomPage = Math.floor(Math.random() * totalPages) + 1;
-      if (randomPage > 1) {
-        const pageUrl = `https://api.themoviedb.org/3/discover/movie?api_key=${apiKey}&sort_by=${chosenSort}&vote_count.gte=${voteCountThreshold}&include_adult=false&include_video=false&page=${randomPage}${originCountryParam}${releaseDateFilter}`;
-        const pageRes = await fetch(pageUrl, { headers: tmdbHeaders });
-        if (pageRes.ok) {
-          const pageData = await pageRes.json();
-          if (Array.isArray(pageData.results) && pageData.results.length > 0) {
-            results = pageData.results;
-          }
+    const hasCountryFilter = reqFilters.countries.length > 0;
+    const hasDecadeFilter = reqFilters.decades.length > 0;
+    const originCountryParam = hasCountryFilter ? `&with_origin_country=${reqFilters.countries.map((c) => encodeURIComponent(c.trim())).join("|")}` : "";
+    let releaseDateFilter = "";
+    if (hasDecadeFilter) {
+      const selectedDecade = reqFilters.decades[Math.floor(Math.random() * reqFilters.decades.length)];
+      if (selectedDecade === "classic") {
+        releaseDateFilter = "&primary_release_date.lte=1969-12-31";
+      } else {
+        const startYear = parseInt(selectedDecade, 10);
+        if (!isNaN(startYear)) {
+          releaseDateFilter = `&primary_release_date.gte=${startYear}-01-01&primary_release_date.lte=${startYear + 9}-12-31`;
         }
       }
     }
-    let candidates = results.filter((m) => {
-      if (!m.backdrop_path || !m.poster_path) return false;
-      const idStr = String(m.id);
-      const clean = idStr.replace(/^tmdb-/, "");
-      if (excludedIds.has(idStr) || excludedIds.has(clean) || excludedIds.has(`tmdb-${clean}`)) {
-        return false;
+    const sortOptions = ["popularity.desc", "vote_count.desc"];
+    const chosenSort = sortOptions[Math.floor(Math.random() * sortOptions.length)];
+    const voteCountThreshold = hasCountryFilter || hasDecadeFilter ? 40 : 300;
+    const discoverUrl = (page) => `https://api.themoviedb.org/3/discover/movie?api_key=${apiKey}&sort_by=${chosenSort}&vote_count.gte=${voteCountThreshold}&include_adult=false&include_video=false&page=${page}${originCountryParam}${releaseDateFilter}`;
+    const queryKey = `${chosenSort}|${voteCountThreshold}|${originCountryParam}|${releaseDateFilter}`;
+    let totalPages = discoverPageCountCache.get(queryKey);
+    let firstPageResults = null;
+    if (!totalPages) {
+      const first = await tmdbJson(discoverUrl(1));
+      if (!first) {
+        await serveOfflineFallback();
+        return;
       }
-      const norm = normalizeTitle(m.title || "");
-      if (norm && excludedTitles.has(norm)) {
-        return false;
-      }
-      return true;
-    });
-    if (candidates.length === 0) {
-      candidates = results.filter((m) => m.backdrop_path && m.poster_path);
+      firstPageResults = first.results || [];
+      totalPages = Math.max(1, Math.min(Number(first.total_pages) || 1, 200));
+      discoverPageCountCache.set(queryKey, totalPages);
     }
-    if (candidates.length === 0) {
-      candidates = (discData.results || []).filter((m) => m.backdrop_path && m.poster_path);
-    }
-    if (candidates.length === 0) {
-      serveOfflineFallback();
-      return;
+    const triedPages = /* @__PURE__ */ new Set();
+    let candidates = [];
+    for (let attempt = 0; attempt < 4 && candidates.length === 0; attempt++) {
+      if (triedPages.size >= totalPages) break;
+      let page = Math.floor(Math.random() * totalPages) + 1;
+      while (triedPages.has(page)) page = page % totalPages + 1;
+      triedPages.add(page);
+      const results = page === 1 && firstPageResults ? firstPageResults : (await tmdbJson(discoverUrl(page)))?.results ?? [];
+      candidates = results.filter((m) => m.backdrop_path && m.poster_path && !isExcluded(m));
     }
     const shuffled = [...candidates].sort(() => Math.random() - 0.5);
-    for (const candidate of shuffled.slice(0, 4)) {
-      const movieId = candidate.id;
-      const detailRes = await fetch(
-        `https://api.themoviedb.org/3/movie/${movieId}?api_key=${apiKey}&append_to_response=credits,images`,
-        { headers: tmdbHeaders }
+    for (let batchStart = 0; batchStart < Math.min(shuffled.length, 12); batchStart += 6) {
+      const batch = shuffled.slice(batchStart, batchStart + 6);
+      const movie = await firstNonNull(
+        batch.map(async (candidate) => {
+          const details = await tmdbJson(
+            `https://api.themoviedb.org/3/movie/${candidate.id}?api_key=${apiKey}&append_to_response=credits,images`
+          );
+          if (!details) return null;
+          const stills = selectDistinctSceneScreenshots(details.images?.backdrops || [], details.backdrop_path, 5);
+          return buildMovieFromDetails(details, stills);
+        })
       );
-      if (!detailRes.ok) continue;
-      const details = await detailRes.json();
-      const credits = details.credits || { cast: [], crew: [] };
-      const images = details.images || { backdrops: [] };
-      const directorObj = (credits.crew || []).find((c) => c.job === "Director");
-      const directorName = directorObj ? directorObj.name : "Unknown Director";
-      const movieYear = details.release_date ? parseInt(details.release_date.split("-")[0], 10) : 2e3;
-      const movieCountry = normalizeOriginCountry(
-        details.origin_country,
-        details.production_countries
-      );
-      const movieDecade = deriveDecade(movieYear);
-      const rawBackdropPath = details.backdrop_path ? `https://image.tmdb.org/t/p/w1280${details.backdrop_path}` : null;
-      let distinctScreenshots = selectDistinctSceneScreenshots(
-        images.backdrops || [],
-        rawBackdropPath,
-        5
-      );
-      if (distinctScreenshots.length < 5) {
-        const fallbackStills = selectDistinctSceneScreenshots(
-          images.backdrops || [],
-          rawBackdropPath,
-          1
-        );
-        if (fallbackStills.length > 0) {
-          distinctScreenshots = [...fallbackStills];
-          while (distinctScreenshots.length < 5) {
-            distinctScreenshots.push(fallbackStills[distinctScreenshots.length % fallbackStills.length]);
-          }
-        } else if (rawBackdropPath) {
-          distinctScreenshots = [
-            rawBackdropPath,
-            rawBackdropPath,
-            rawBackdropPath,
-            rawBackdropPath,
-            rawBackdropPath
-          ];
-        }
+      if (movie) {
+        res.json({ movie, source: "tmdb-live" });
+        return;
       }
-      if (distinctScreenshots.length < 5) {
-        continue;
-      }
-      const genres = (details.genres || []).map((g) => g.name);
-      let taglinePrompt = details.tagline || details.overview?.slice(0, 90) + "...";
-      let blankWord = "cinema";
-      let fullTagline = taglinePrompt;
-      if (details.tagline && details.tagline.trim().length > 10) {
-        const words = details.tagline.split(" ");
-        const longest = [...words].sort((a, b) => b.length - a.length)[0] || "movie";
-        blankWord = longest.replace(/[^a-zA-Z]/g, "");
-        taglinePrompt = details.tagline.replace(new RegExp(`\\b${blankWord}\\b`, "i"), "______");
-        fullTagline = details.tagline;
-      }
-      const castDossier = (credits.cast || []).slice(0, 3).map((member) => {
-        const nameParts = (member.name || "").split(" ");
-        const initials = nameParts.map((p) => p[0]).join("").toUpperCase().slice(0, 3);
-        return {
-          archetype: member.character || "Supporting Role",
-          characterDescription: `Portrayed by ${initials} in a defining performance.`,
-          actorInitials: initials
-        };
-      });
-      const budgetFormatted = details.budget > 0 ? `$${Math.round(details.budget / 1e6)}M Budget` : `$${Math.round((details.revenue || 5e7) / 1e6)}M Box Office`;
-      const fullMoviePayload = {
-        id: `tmdb-${details.id}`,
-        title: details.title,
-        year: movieYear,
-        decade: movieDecade,
-        country: movieCountry,
-        director: directorName,
-        genres: genres.length > 0 ? genres : ["Drama"],
-        difficulty: "Cinephile",
-        emojiCryptogram: "\u{1F3AC} \u2B50 \u{1F37F}",
-        tagline: {
-          prompt: taglinePrompt,
-          blank: blankWord,
-          full: fullTagline
-        },
-        quote: {
-          dialogue: details.overview ? details.overview.slice(0, 140) + "..." : "A remarkable scene.",
-          speakerRole: "Narrative Voice",
-          context: `Released in ${movieYear}`
-        },
-        minimalistArt: {
-          primaryBg: "#1C1C1B",
-          accentColor: "#EC5A49",
-          themeSymbol: "Film",
-          description: details.overview || "A cinema masterwork."
-        },
-        castDossier: castDossier.length > 0 ? castDossier : [
-          { archetype: "Lead Character", characterDescription: "The central protagonist.", actorInitials: "PRO" }
-        ],
-        boxOfficeTrivia: {
-          oscars: details.vote_average ? `${details.vote_average.toFixed(1)}/10 TMDB Rating` : "Critically Acclaimed",
-          budgetOrGross: budgetFormatted,
-          secretTrivia: details.overview ? details.overview.slice(0, 160) + "..." : "A must-see cinematic experience."
-        },
-        screenshots: distinctScreenshots,
-        posterUrl: details.poster_path ? `https://image.tmdb.org/t/p/w500${details.poster_path}` : null,
-        backdropUrl: details.backdrop_path ? `https://image.tmdb.org/t/p/w1280${details.backdrop_path}` : null
-      };
-      res.json({ movie: fullMoviePayload, source: "tmdb-live" });
-      return;
     }
-    serveOfflineFallback();
+    await serveOfflineFallback();
   } catch (err) {
     console.error("TMDB selection error, serving fallback:", err);
-    serveOfflineFallback();
+    await serveOfflineFallback();
   }
 });
 app.post(["/api/multiplayer/room/create", "/multiplayer/room/create"], async (req, res) => {
   try {
     const { hostName, filters } = req.body || {};
-    const result = await createMultiplayerRoom(hostName || "Player 1", filters);
+    const result = await createMultiplayerRoom(hostName || "Player 1", filters, prepareArchiveMovies);
     res.json(result);
   } catch (err) {
     console.error("Multiplayer create error:", err);

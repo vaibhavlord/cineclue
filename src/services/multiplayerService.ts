@@ -1,14 +1,28 @@
 import { RoomState } from '../types/multiplayer';
 import { MovieFilters } from '../types/movie';
 import { syncRoomStateToFirestore } from './firebase';
-import {
-  createMultiplayerRoom,
-  joinMultiplayerRoom,
-  startMultiplayerMatch,
-  submitMultiplayerGuess,
-  leaveMultiplayerRoom,
-  getMultiplayerRoom,
-} from '../game/multiplayerManager';
+
+// The direct (no-API) fallback needs the whole movie archive, so it is loaded only when used
+const loadManager = () => import('../game/multiplayerManager');
+
+class ServerRejectionError extends Error {}
+
+/**
+ * When the API deliberately rejects a request (e.g. "Room is full", "Only the host can start"),
+ * surface that message instead of silently re-running the same logic in the browser.
+ * 404/405 still fall through so static hosts without the API keep the direct-Firestore path.
+ */
+async function getServerRejection(res: Response): Promise<string | null> {
+  if (res.status < 400 || res.status >= 500 || res.status === 404 || res.status === 405) {
+    return null;
+  }
+  try {
+    const data = await res.json();
+    return typeof data?.error === 'string' && data.error ? data.error : null;
+  } catch {
+    return null;
+  }
+}
 
 export async function createRoom(
   hostName: string,
@@ -33,7 +47,7 @@ export async function createRoom(
   }
 
   // Direct Firestore Fallback (bulletproof across all serverless & edge hosts)
-  const result = await createMultiplayerRoom(hostName, filters);
+  const result = await (await loadManager()).createMultiplayerRoom(hostName, filters);
   await syncRoomStateToFirestore(result.room);
   return result;
 }
@@ -58,11 +72,17 @@ export async function joinRoom(
         return data;
       }
     }
+
+    const rejection = await getServerRejection(res);
+    if (rejection) {
+      throw new ServerRejectionError(rejection);
+    }
   } catch (err) {
+    if (err instanceof ServerRejectionError) throw err;
     console.warn('API joinRoom failed, activating direct Firestore sync:', err);
   }
 
-  const result = await joinMultiplayerRoom(normCode, playerName);
+  const result = await (await loadManager()).joinMultiplayerRoom(normCode, playerName);
   if ('error' in result) {
     throw new Error(result.error);
   }
@@ -97,11 +117,17 @@ export async function startMatch(
         return data.room;
       }
     }
+
+    const rejection = await getServerRejection(res);
+    if (rejection) {
+      throw new ServerRejectionError(rejection);
+    }
   } catch (err) {
+    if (err instanceof ServerRejectionError) throw err;
     console.warn('API startMatch failed, activating direct Firestore sync:', err);
   }
 
-  const result = await startMultiplayerMatch(normCode, playerId);
+  const result = await (await loadManager()).startMultiplayerMatch(normCode, playerId);
   if ('error' in result) {
     throw new Error(result.error);
   }
@@ -136,7 +162,7 @@ export async function submitGuess(
     console.warn('API submitGuess failed, activating direct Firestore sync:', err);
   }
 
-  const result = await submitMultiplayerGuess(normCode, playerId, guess, movieIndex);
+  const result = await (await loadManager()).submitMultiplayerGuess(normCode, playerId, guess, movieIndex);
   if (result.room) {
     await syncRoomStateToFirestore(result.room);
   }
@@ -164,7 +190,7 @@ export async function leaveRoom(code: string, playerId: string): Promise<void> {
   }
 
   try {
-    const result = await leaveMultiplayerRoom(normCode, playerId);
+    const result = await (await loadManager()).leaveMultiplayerRoom(normCode, playerId);
     if ('room' in result && result.room) {
       await syncRoomStateToFirestore(result.room);
     }
@@ -187,7 +213,7 @@ export async function fetchRoom(code: string): Promise<RoomState | null> {
   }
 
   try {
-    const result = await getMultiplayerRoom(normCode);
+    const result = await (await loadManager()).getMultiplayerRoom(normCode);
     if ('error' in result) return null;
     return result.room || null;
   } catch {

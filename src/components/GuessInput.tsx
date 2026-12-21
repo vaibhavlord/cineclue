@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { POPULAR_TITLES_CATALOG } from '../data/movies';
+import { usePopularTitlesCatalog } from '../data/movieDataLoader';
+import { foldForSearch } from '../game/rules';
 import { GuessRecord, Movie } from '../types/movie';
 import { Search, Check, X, Flag } from 'lucide-react';
 import { playProjectorClick, playClueRevealSound } from '../utils/audio';
@@ -31,6 +32,7 @@ export const GuessInput: React.FC<GuessInputProps> = ({
   onUnlockLetter,
   availableLetterCount,
 }) => {
+  const popularTitlesCatalog = usePopularTitlesCatalog();
   const [searchTerm, setSearchTerm] = useState('');
   const [isOpenDropdown, setIsOpenDropdown] = useState(false);
   const [highlightedIndex, setHighlightedIndex] = useState(0);
@@ -72,9 +74,9 @@ export const GuessInput: React.FC<GuessInputProps> = ({
 
   const filteredSuggestions = React.useMemo(() => {
     if (!searchTerm.trim() || searchTerm.length < 2) return [];
-    const query = searchTerm.toLowerCase().trim();
-    const local = POPULAR_TITLES_CATALOG.filter((item) =>
-      item.title.toLowerCase().includes(query)
+    const query = foldForSearch(searchTerm.trim());
+    const local = popularTitlesCatalog.filter((item) =>
+      foldForSearch(item.title).includes(query)
     );
 
     const combined = [...local];
@@ -88,7 +90,7 @@ export const GuessInput: React.FC<GuessInputProps> = ({
       }
     }
     return combined.slice(0, 7);
-  }, [searchTerm, tmdbSuggestions]);
+  }, [searchTerm, tmdbSuggestions, popularTitlesCatalog]);
 
   useEffect(() => {
     setHighlightedIndex(0);

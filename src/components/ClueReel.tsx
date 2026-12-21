@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Movie } from '../types/movie';
 import { playProjectorClick } from '../utils/audio';
 import { Lock, Minimize2 } from 'lucide-react';
+import { SceneImage } from './SceneImage';
 
 interface ClueReelProps {
   movie: Movie;
@@ -87,19 +88,17 @@ export const ClueReel: React.FC<ClueReelProps> = ({
         <div className="relative w-full aspect-video bg-[#10100F] overflow-hidden">
           {hasValidImage ? (
             <>
-              <img
+              <SceneImage
                 key={`${movie.id}-shot-${activeTab}`}
                 src={currentScreenshotUrl!}
                 alt={`Scene ${activeTab}`}
-                referrerPolicy="no-referrer"
-                onError={() =>
+                onFailed={() =>
                   setFailedImages((prev) => ({
                     ...prev,
                     [activeTab]: true,
                   }))
                 }
                 className="w-full h-full object-cover select-none block"
-                draggable={false}
               />
 
               {/* Top-Right Fullscreen Expand Button */}

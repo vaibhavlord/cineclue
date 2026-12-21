@@ -3,10 +3,10 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef, Suspense, lazy } from 'react';
 import confetti from 'canvas-confetti';
 import { Analytics } from '@vercel/analytics/react';
-import { MOVIE_DATABASE, POPULAR_TITLES_CATALOG } from './data/movies';
+import { getLoadedCatalog, loadMovieData } from './data/movieDataLoader';
 import { GameMode, GuessRecord, GameStats, Movie, MovieFilters } from './types/movie';
 import {
   calculateScore,
@@ -46,13 +46,38 @@ import { StatsModal } from './components/StatsModal';
 import { HowToPlayModal } from './components/HowToPlayModal';
 import { TmdbInfoModal } from './components/TmdbInfoModal';
 import { FilterModal } from './components/FilterModal';
-import { MultiplayerLobby } from './components/MultiplayerLobby';
-import { MultiplayerArena } from './components/MultiplayerArena';
-import { MultiplayerGameOverModal } from './components/MultiplayerGameOverModal';
+// Duel screens (and the Firebase SDK they use) load only when a player opens multiplayer
+const MultiplayerLobby = lazy(() =>
+  import('./components/MultiplayerLobby').then((m) => ({ default: m.MultiplayerLobby }))
+);
+const MultiplayerArena = lazy(() =>
+  import('./components/MultiplayerArena').then((m) => ({ default: m.MultiplayerArena }))
+);
+const MultiplayerGameOverModal = lazy(() =>
+  import('./components/MultiplayerGameOverModal').then((m) => ({ default: m.MultiplayerGameOverModal }))
+);
 import { RoomState } from './types/multiplayer';
 
 const STATS_STORAGE_KEY = 'cineclue_stats_v1';
 const MAX_GUESSES_PER_ROUND = 5;
+
+// Never displayed (the board waits for a real movie); only satisfies the initial state type
+const PLACEHOLDER_MOVIE: Movie = {
+  id: 'placeholder',
+  title: '',
+  year: 2000,
+  decade: '2000s',
+  director: '',
+  genres: [],
+  difficulty: 'Novice',
+  emojiCryptogram: '',
+  tagline: { prompt: '', blank: '', full: '' },
+  quote: { dialogue: '', speakerRole: '', context: '' },
+  minimalistArt: { primaryBg: '#1C1C1B', accentColor: '#EC5A49', themeSymbol: 'Film', description: '' },
+  castDossier: [],
+  boxOfficeTrivia: { oscars: '', budgetOrGross: '', secretTrivia: '' },
+  screenshots: [],
+};
 
 const INITIAL_STATS: GameStats = {
   gamesPlayed: 0,
@@ -95,6 +120,8 @@ export default function App() {
   const [showTmdbModal, setShowTmdbModal] = useState<boolean>(false);
   const [showFilterModal, setShowFilterModal] = useState<boolean>(false);
   const [speedrunTimer, setSpeedrunTimer] = useState<number>(15);
+  // A replay of a movie whose clues or answer were already seen: playable, but awards no points/stats
+  const [isPracticeRound, setIsPracticeRound] = useState<boolean>(false);
 
   const handleMovieFetchError = useCallback((err: any) => {
     console.warn('Movie fetch error handled gracefully:', err);
@@ -141,13 +168,25 @@ export default function App() {
   filtersRef.current = filters;
 
   const sessionPlayedIds = useRef<Set<string>>(new Set());
+  const startGameRef = useRef<(mode: GameMode) => void>(() => {});
 
   // Initial title screen placeholder movie (not marked as seen until actually played)
-  const [currentMovie, setCurrentMovie] = useState<Movie>(() => {
-    return MOVIE_DATABASE[0];
-  });
+  const [currentMovie, setCurrentMovie] = useState<Movie>(PLACEHOLDER_MOVIE);
 
   const [isLoadingMovie, setIsLoadingMovie] = useState<boolean>(false);
+  // False until a real movie has been fetched, so the placeholder film is never shown
+  // (or has its photos downloaded) behind the loading spinner.
+  const [movieReady, setMovieReady] = useState<boolean>(false);
+
+  // Start fetching the first movie (and its photos) while the player is still on the title screen,
+  // then pull in the autocomplete catalog in the background
+  useEffect(() => {
+    prefetchNextTmdbMovie(Array.from(sessionPlayedIds.current), filtersRef.current);
+    const idle = window.setTimeout(() => {
+      loadMovieData().catch(() => {});
+    }, 300);
+    return () => window.clearTimeout(idle);
+  }, []);
 
   // Apply filters handler
   const handleApplyFilters = async (newFilters: MovieFilters) => {
@@ -169,6 +208,8 @@ export default function App() {
         if (movie) {
           sessionPlayedIds.current.add(movie.id);
           setCurrentMovie(movie);
+          setMovieReady(true);
+          setIsPracticeRound(false);
           setRevealedTiers(1);
           setGuesses([]);
           setUnlockedLetters(new Set());
@@ -190,46 +231,66 @@ export default function App() {
     }
   };
 
-  // Check URL params (?autostart=1 or ?room=CODE)
+  // Check URL params (?autostart=1 or ?room=CODE) once on first load.
+  // This used to depend on `filters`, so every filter change re-ran it: players were thrown
+  // back into the lobby (room links) or had a new movie loaded mid-round (autostart).
   useEffect(() => {
-    if (typeof window !== 'undefined') {
-      const params = new URLSearchParams(window.location.search);
-      const roomParam = params.get('room');
-      if (roomParam) {
-        setInitialRoomCode(roomParam.trim().toUpperCase());
-        setGameState('multiplayer-lobby');
-      } else if (params.get('autostart') === '1') {
-        setGameState('playing');
-        fetchRandomTmdbMovie(Array.from(sessionPlayedIds.current), filters)
-          .then((m) => {
-            if (m) {
-              sessionPlayedIds.current.add(m.id);
-              setCurrentMovie(m);
-            }
-          })
-          .catch((err) => handleMovieFetchError(err));
-      }
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const roomParam = params.get('room');
+    const autostart = params.get('autostart') === '1';
+
+    if (roomParam || autostart) {
+      // Consume the params so leaving the lobby/game doesn't re-trigger them on reload
+      params.delete('room');
+      params.delete('autostart');
+      const query = params.toString();
+      window.history.replaceState(
+        null,
+        '',
+        `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`
+      );
     }
-  }, [handleMovieFetchError, filters]);
+
+    if (roomParam) {
+      setInitialRoomCode(roomParam.trim().toUpperCase());
+      setGameState('multiplayer-lobby');
+    } else if (autostart) {
+      // Same flow as pressing Start (shows the loader instead of the placeholder movie)
+      startGameRef.current('campaign');
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Timer for Speedrun mode
   useEffect(() => {
     let interval: NodeJS.Timeout | null = null;
     if (gameState === 'playing' && gameMode === 'speedrun' && roundStatus === 'playing' && !isLoadingMovie) {
+      // Only count down here; the timeout itself is handled in the effect below. Calling the
+      // forfeit handler inside a state updater ran side effects (sounds, stats writes) from a
+      // pure function and used a stale closure of the movie/stats.
       interval = setInterval(() => {
-        setSpeedrunTimer((prev) => {
-          if (prev <= 1) {
-            handleForfeitOrTimeout();
-            return 0;
-          }
-          return prev - 1;
-        });
+        setSpeedrunTimer((prev) => Math.max(0, prev - 1));
       }, 1000);
     }
     return () => {
       if (interval) clearInterval(interval);
     };
   }, [gameState, gameMode, roundStatus, isLoadingMovie]);
+
+  const forfeitRef = useRef<() => void>(() => {});
+  const restartRef = useRef<() => void>(() => {});
+  useEffect(() => {
+    if (
+      speedrunTimer <= 0 &&
+      gameState === 'playing' &&
+      gameMode === 'speedrun' &&
+      roundStatus === 'playing' &&
+      !isLoadingMovie
+    ) {
+      forfeitRef.current();
+    }
+  }, [speedrunTimer, gameState, gameMode, roundStatus, isLoadingMovie]);
 
   // Keyboard navigation shortcuts
   useEffect(() => {
@@ -251,7 +312,7 @@ export default function App() {
         setSoundEnabled(next);
       } else if (e.key.toLowerCase() === 'r') {
         if (gameState === 'playing') {
-          handleRestartCurrentMovie();
+          restartRef.current();
         }
       }
     };
@@ -263,6 +324,7 @@ export default function App() {
   const handleStartGame = async (mode: GameMode) => {
     playProjectorClick();
     setGameMode(mode);
+    setIsPracticeRound(false);
     setCurrentMovieIndex(0);
     setRevealedTiers(1);
     setGuesses([]);
@@ -282,6 +344,7 @@ export default function App() {
       if (movie) {
         sessionPlayedIds.current.add(movie.id);
         setCurrentMovie(movie);
+        setMovieReady(true);
       }
     } catch (err: any) {
       handleMovieFetchError(err);
@@ -290,7 +353,25 @@ export default function App() {
     }
   };
 
+  startGameRef.current = handleStartGame;
+
   const handleRestartCurrentMovie = () => {
+    // Restarting after the answer was revealed, or after extra scenes/letters/guesses were used,
+    // would let the player re-guess from Scene #1 for full points. Make that a practice replay.
+    const infoAlreadyRevealed =
+      roundStatus !== 'playing' ||
+      revealedTiers > 1 ||
+      guesses.length > 0 ||
+      unlockedLetters.size > 0 ||
+      (gameMode === 'speedrun' && speedrunTimer < 15);
+    if (infoAlreadyRevealed) {
+      if (roundStatus === 'playing' && !isPracticeRound) {
+        // Abandoning a scored attempt mid-round counts as a forfeit, so restart can't dodge a streak loss
+        setStreak(0);
+        saveStats({ ...stats, gamesPlayed: stats.gamesPlayed + 1, currentStreak: 0 });
+      }
+      setIsPracticeRound(true);
+    }
     playProjectorClick();
     stopSpeaking();
     setRevealedTiers(1);
@@ -303,6 +384,8 @@ export default function App() {
     }
     setGameState('playing');
   };
+
+  restartRef.current = handleRestartCurrentMovie;
 
   const handleToggleSound = () => {
     const next = !soundOn;
@@ -334,13 +417,14 @@ export default function App() {
   };
 
   const currentPointsYield = useMemo(() => {
+    if (isPracticeRound) return 0;
     return calculateScore({
       clueTierRevealed: revealedTiers,
       incorrectGuesses: guesses.filter((g) => !g.isCorrect).length,
       streakCount: streak + 1,
       usedLetterHintCount: unlockedLetters.size,
     });
-  }, [revealedTiers, guesses, streak, unlockedLetters.size]);
+  }, [revealedTiers, guesses, streak, unlockedLetters.size, isPracticeRound]);
 
   const handleMakeGuess = (guessedTitle: string) => {
     if (roundStatus !== 'playing') return;
@@ -348,7 +432,7 @@ export default function App() {
     const isMatch = checkTitleMatch(guessedTitle, currentMovie.title);
 
     // Look up year and genres from catalog or guess string
-    const catalogEntry = POPULAR_TITLES_CATALOG.find(
+    const catalogEntry = getLoadedCatalog().find(
       (m) => checkTitleMatch(m.title, guessedTitle)
     );
     const guessYear = catalogEntry ? catalogEntry.year : 0;
@@ -392,11 +476,17 @@ export default function App() {
       const tierAtSolve = revealedTiers;
       setSolvedClueTier(tierAtSolve);
       setLastRoundPoints(earned);
-      setSessionScore((prev) => prev + earned);
-      setStreak(newStreak);
       setRoundStatus('won');
       setRevealedTiers(5); // unlock all 5 screenshots on win so player can view all scenes
       setGameState('gameover');
+
+      if (isPracticeRound) {
+        // Practice replay: no points, streak or career stats
+        return;
+      }
+
+      setSessionScore((prev) => prev + earned);
+      setStreak(newStreak);
 
       // Update career stats
       const clueKey = `clue${Math.min(tierAtSolve, 5)}` as keyof GameStats['clueDistribution'];
@@ -444,12 +534,17 @@ export default function App() {
       colors: ['#E50914', '#ffffff', '#737373'],
     });
     setSolvedClueTier(5);
-    setStreak(0);
     setLastRoundPoints(0);
     setRoundStatus('lost');
     setRevealedTiers(5);
     setGameState('gameover');
 
+    if (isPracticeRound) {
+      // The original attempt already counted; a practice replay must not count again
+      return;
+    }
+
+    setStreak(0);
     const updatedStats: GameStats = {
       ...stats,
       gamesPlayed: stats.gamesPlayed + 1,
@@ -457,6 +552,7 @@ export default function App() {
     };
     saveStats(updatedStats);
   };
+  forfeitRef.current = handleForfeitOrTimeout;
 
   const handleNextFilm = async () => {
     playProjectorClick();
@@ -479,6 +575,8 @@ export default function App() {
       if (nextMovie) {
         sessionPlayedIds.current.add(nextMovie.id);
         setCurrentMovie(nextMovie);
+        setMovieReady(true);
+        setIsPracticeRound(false);
         setCurrentMovieIndex((prev) => prev + 1);
         setRevealedTiers(1);
         setGuesses([]);
@@ -521,43 +619,47 @@ export default function App() {
       )}
 
       {/* Screen 1.5: 1v1 Multiplayer Lobby */}
-      {gameState === 'multiplayer-lobby' && (
-        <MultiplayerLobby
-          currentFilters={filters}
-          onOpenFilters={() => setShowFilterModal(true)}
-          onBackToTitle={() => {
-            setGameState('title');
-            setMultiplayerRoom(null);
-          }}
-          onMatchStarted={(room, myPlayerId) => {
-            setMultiplayerRoom(room);
-            setMultiplayerPlayerId(myPlayerId);
-            setGameState('multiplayer-arena');
-          }}
-          initialRoomCode={initialRoomCode}
-        />
-      )}
+      <Suspense fallback={<div className="fixed inset-0 z-50 flex items-center justify-center bg-[#141413]"><div className="w-10 h-10 border-3 border-[#EC5A49] border-t-transparent rounded-full animate-spin" /></div>}>
+        {gameState === 'multiplayer-lobby' && (
+          <MultiplayerLobby
+            currentFilters={filters}
+            onOpenFilters={() => setShowFilterModal(true)}
+            onBackToTitle={() => {
+              setGameState('title');
+              setMultiplayerRoom(null);
+            }}
+            onMatchStarted={(room, myPlayerId) => {
+              setMultiplayerRoom(room);
+              setMultiplayerPlayerId(myPlayerId);
+              setGameState('multiplayer-arena');
+            }}
+            initialRoomCode={initialRoomCode}
+          />
+        )}
+      </Suspense>
 
       {/* Screen 1.8: 1v1 Multiplayer In-Match Arena */}
-      {gameState === 'multiplayer-arena' && multiplayerRoom && (
-        <MultiplayerArena
-          initialRoom={multiplayerRoom}
-          myPlayerId={multiplayerPlayerId}
-          onMatchFinished={(finalRoom) => {
-            setMultiplayerGameOverRoom(finalRoom);
-          }}
-          onLeaveMatch={() => {
-            setMultiplayerRoom(null);
-            setMultiplayerPlayerId('');
-            setGameState('title');
-          }}
-          soundEnabled={soundOn}
-          onToggleSound={handleToggleSound}
-        />
-      )}
+      <Suspense fallback={<div className="fixed inset-0 z-50 flex items-center justify-center bg-[#141413]"><div className="w-10 h-10 border-3 border-[#EC5A49] border-t-transparent rounded-full animate-spin" /></div>}>
+        {gameState === 'multiplayer-arena' && multiplayerRoom && (
+          <MultiplayerArena
+            initialRoom={multiplayerRoom}
+            myPlayerId={multiplayerPlayerId}
+            onMatchFinished={(finalRoom) => {
+              setMultiplayerGameOverRoom(finalRoom);
+            }}
+            onLeaveMatch={() => {
+              setMultiplayerRoom(null);
+              setMultiplayerPlayerId('');
+              setGameState('title');
+            }}
+            soundEnabled={soundOn}
+            onToggleSound={handleToggleSound}
+          />
+        )}
+      </Suspense>
 
       {/* Screen 2: Active Gameplay Screen */}
-      {(gameState === 'playing' || gameState === 'paused' || gameState === 'gameover') && (
+      {movieReady && (gameState === 'playing' || gameState === 'paused' || gameState === 'gameover') && (
         <div className="relative z-10 w-full flex flex-col items-center">
           <GameHud
             score={sessionScore}
@@ -621,7 +723,7 @@ export default function App() {
 
       {/* Loading Spinner */}
       {isLoadingMovie && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80">
+        <div className={`fixed inset-0 z-50 flex items-center justify-center ${movieReady ? 'bg-black/80' : 'bg-[#141413]'}`}>
           <div className="w-10 h-10 border-3 border-[#EC5A49] border-t-transparent rounded-full animate-spin" />
         </div>
       )}
@@ -675,22 +777,24 @@ export default function App() {
       <Analytics />
 
       {/* 1v1 Multiplayer Post-Match Outcome Modal */}
-      {multiplayerGameOverRoom && (
-        <MultiplayerGameOverModal
-          room={multiplayerGameOverRoom}
-          myPlayerId={multiplayerPlayerId}
-          onPlayAgain={() => {
-            setMultiplayerGameOverRoom(null);
-            setGameState('multiplayer-lobby');
-          }}
-          onReturnToMenu={() => {
-            setMultiplayerGameOverRoom(null);
-            setMultiplayerRoom(null);
-            setMultiplayerPlayerId('');
-            setGameState('title');
-          }}
-        />
-      )}
+      <Suspense fallback={null}>
+        {multiplayerGameOverRoom && (
+          <MultiplayerGameOverModal
+            room={multiplayerGameOverRoom}
+            myPlayerId={multiplayerPlayerId}
+            onPlayAgain={() => {
+              setMultiplayerGameOverRoom(null);
+              setGameState('multiplayer-lobby');
+            }}
+            onReturnToMenu={() => {
+              setMultiplayerGameOverRoom(null);
+              setMultiplayerRoom(null);
+              setMultiplayerPlayerId('');
+              setGameState('title');
+            }}
+          />
+        )}
+      </Suspense>
     </div>
   );
 }

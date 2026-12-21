@@ -44,17 +44,29 @@ export function calculateScore({
 }
 
 /**
- * Normalizes movie titles for comparison (removes punctuation, extra spaces, casing, leading 'the/a/an')
+ * Folds text for loose, accent-insensitive comparison: lowercases and strips diacritics
+ * so "Amélie" and "Amelie" compare equal.
+ */
+export function foldForSearch(text: string): string {
+  if (!text) return '';
+  return text
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase();
+}
+
+/**
+ * Normalizes movie titles for comparison (removes punctuation, accents, extra spaces, casing, leading 'the/a/an')
  */
 export function normalizeTitle(title: string): string {
   if (!title) return '';
-  return title
-    .toLowerCase()
+  return foldForSearch(title)
     .trim()
+    .replace(/&/g, ' and ')
     .replace(/^the\s+/, '')
     .replace(/^a\s+/, '')
     .replace(/^an\s+/, '')
-    .replace(/[^a-z0-9]/g, '');
+    .replace(/[^\p{L}\p{N}]/gu, '');
 }
 
 /**
@@ -117,7 +129,7 @@ export function getMaskedTitle(title: string, revealedLetters: Set<string>): str
 export function getAvailableLetterHints(title: string, revealedLetters: Set<string>): string[] {
   const letters = new Set<string>();
   for (const char of title.toUpperCase()) {
-    if (/[A-Z]/.test(char) && !revealedLetters.has(char)) {
+    if (/[A-Z0-9]/.test(char) && !revealedLetters.has(char)) {
       letters.add(char);
     }
   }
@@ -193,16 +205,17 @@ export function selectDistinctSceneScreenshots(
     }
   }
 
-  if (textlessStills.length < requiredCount) {
-    return [];
-  }
-
-  // 2. Exclude primary promotional backdrop_path (and top promotional banner at index 0) when enough scene stills exist
+  // 2. Always exclude the primary promotional backdrop_path: it is the one most likely to carry
+  // title/logo art even when TMDB hasn't tagged it with a language.
   const withoutPrimary = primaryBackdropPath
     ? textlessStills.filter((b) => b.file_path !== primaryBackdropPath)
     : textlessStills;
 
-  let scenePool = withoutPrimary.length >= requiredCount ? withoutPrimary : textlessStills;
+  if (withoutPrimary.length < requiredCount) {
+    return [];
+  }
+
+  let scenePool = withoutPrimary;
 
   // If the movie has plenty of stills, also skip the first 1-2 highest-voted promotional banners
   if (scenePool.length >= requiredCount + 3) {
