@@ -70,7 +70,7 @@ export const StatusModal: React.FC<StatusModalProps> = ({
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80">
       {/* PAUSED MODAL */}
       {status === 'paused' && (
-        <div className="w-full max-w-sm bg-[#181818] border border-white/15 rounded-lg p-6 shadow-2xl text-center">
+        <div className="w-full max-w-sm max-h-[calc(100dvh-2rem)] overflow-y-auto bg-[#181818] border border-white/15 rounded-lg p-6 shadow-2xl text-center">
           <h2 className="font-cinema text-3xl text-white tracking-wider mb-6">
             PAUSED
           </h2>
@@ -106,7 +106,7 @@ export const StatusModal: React.FC<StatusModalProps> = ({
 
       {/* VICTORY OR FINAL 5-CLUE REVEAL MODAL */}
       {(status === 'won' || status === 'lost') && (
-        <div className="w-full max-w-md bg-[#181818] border border-white/15 rounded-lg p-6 sm:p-7 shadow-2xl text-center">
+        <div className="w-full max-w-md max-h-[calc(100dvh-2rem)] overflow-y-auto bg-[#181818] border border-white/15 rounded-lg p-5 sm:p-7 shadow-2xl text-center">
           <div className="inline-block w-8 h-1 bg-[#E50914] mb-3" />
 
           <h2 className="font-cinema text-3xl sm:text-4xl text-white tracking-wider">

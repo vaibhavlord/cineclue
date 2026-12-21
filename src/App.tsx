@@ -601,7 +601,8 @@ export default function App() {
   }, [solvedClueTier, guesses]);
 
   return (
-    <div className="min-h-screen bg-[#141413] text-[#FDF5E1] flex flex-col items-center justify-start relative overflow-x-hidden selection:bg-[#EC5A49] selection:text-[#141413]">
+    // Every screen is sized to exactly one window; this outer box only scrolls as a last resort
+    <div className="h-[100dvh] bg-[#141413] text-[#FDF5E1] flex flex-col relative overflow-x-hidden overflow-y-auto selection:bg-[#EC5A49] selection:text-[#141413]">
       {/* Screen 1: Title Screen */}
       {gameState === 'title' && (
         <TitleScreen
@@ -660,7 +661,7 @@ export default function App() {
 
       {/* Screen 2: Active Gameplay Screen */}
       {movieReady && (gameState === 'playing' || gameState === 'paused' || gameState === 'gameover') && (
-        <div className="relative z-10 w-full flex flex-col items-center">
+        <div className="relative z-10 w-full h-[100dvh] flex flex-col overflow-hidden">
           <GameHud
             score={sessionScore}
             scoreYield={currentPointsYield}
@@ -686,8 +687,8 @@ export default function App() {
             }}
           />
 
-          <main className="w-full max-w-[1380px] mx-auto px-6 sm:px-10 pb-10 grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-            <div className="lg:col-span-8 w-full flex flex-col">
+          <main className="flex-1 min-h-0 w-full max-w-[1500px] mx-auto px-3 sm:px-6 py-3 lg:py-[clamp(12px,2.2vh,24px)] flex flex-col lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(340px,400px)] gap-3 lg:gap-5">
+            <div className="shrink-0 lg:h-full lg:min-h-0 w-full flex flex-col">
               <ClueReel
                 movie={currentMovie}
                 revealedTiers={revealedTiers}
@@ -702,7 +703,7 @@ export default function App() {
               />
             </div>
 
-            <div className="lg:col-span-4 w-full flex flex-col">
+            <div className="flex-1 min-h-0 lg:h-full w-full flex flex-col">
               <GuessInput
                 movie={currentMovie}
                 guesses={guesses}

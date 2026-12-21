@@ -7,7 +7,9 @@ import {
   Volume2,
   VolumeX,
   Pause,
+  Home,
 } from 'lucide-react';
+import { BrandMark } from './TitleScreen';
 import { isFilterActive } from '../data/filterOptions';
 
 interface GameHudProps {
@@ -46,209 +48,110 @@ export const GameHud: React.FC<GameHudProps> = ({
 }) => {
   const hasActiveFilters = filters ? isFilterActive(filters) : false;
   const modeTitle = mode === 'speedrun' ? 'Fast & Furious' : "Director's Cut";
+  const iconButton =
+    'w-9 h-9 rounded-lg bg-[#1A1A19] border border-white/[0.1] hover:border-white/25 text-[#FDF5E1] hover:text-[#EC5A49] flex items-center justify-center transition-colors cursor-pointer relative';
 
   return (
-    <div className="w-full select-none">
-      {/* Top Navigation Bar */}
-      <header className="w-full border-b border-white/[0.08] bg-[#141413]">
-        <div className="max-w-[1380px] mx-auto px-6 sm:px-10 h-[72px] flex items-center justify-between">
-          {/* Left: Brand & Tagline */}
-          <div className="flex items-center gap-5">
-            <button
-              type="button"
-              onClick={onQuitToTitle}
-              className="flex items-center gap-2.5 cursor-pointer group"
-              aria-label="Return to CineClue Home"
-            >
-              <svg
-                viewBox="0 0 28 28"
-                className="w-6 h-6 text-[#EC5A49] shrink-0"
-                fill="none"
-              >
-                <rect
-                  x="3"
-                  y="12"
-                  width="22"
-                  height="13"
-                  rx="2.5"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                />
-                <g transform="rotate(-12 3 11)">
-                  <rect
-                    x="3"
-                    y="6"
-                    width="22"
-                    height="5"
-                    rx="1.5"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                  />
-                  <path
-                    d="M8 6L6.5 11M15 6L13.5 11M22 6L20.5 11"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                  />
-                </g>
-              </svg>
-              <span className="font-cinema text-[28px] tracking-[0.03em] text-[#EC5A49] leading-none group-hover:opacity-90 transition-opacity">
-                CINECLUE
+    // One slim bar: brand, round, timer, score, points at stake and controls
+    <header className="w-full shrink-0 border-b border-white/[0.08] bg-[#141413] select-none">
+      <div className="max-w-[1500px] mx-auto px-3 sm:px-6 h-14 flex items-center justify-between gap-2 sm:gap-4">
+        <div className="flex items-center gap-3 sm:gap-4 min-w-0">
+          <span className="hidden sm:flex">
+            <BrandMark onClick={onQuitToTitle} />
+          </span>
+          <button
+            type="button"
+            onClick={onQuitToTitle}
+            className="sm:hidden w-9 h-9 rounded-lg flex items-center justify-center text-[#EC5A49] cursor-pointer"
+            aria-label="Return to CineClue Home"
+          >
+            <Home className="w-5 h-5" />
+          </button>
+
+          <span className="hidden sm:block w-px h-7 bg-white/[0.1]" />
+
+          <div className="min-w-0 leading-none">
+            <div className="flex items-center gap-1.5">
+              <span className="w-1.5 h-1.5 rounded-full bg-[#EC5A49] inline-block" />
+              <span className="font-mono-code text-[10px] tracking-[0.16em] text-[#EC5A49] uppercase font-medium">
+                FILM #{currentRound}
               </span>
-            </button>
-
-            <span className="hidden md:inline-block font-mono-code text-[11px] tracking-[0.18em] text-[#8E8A82] uppercase">
-              WATCHED IT? PROVE IT.
-            </span>
-          </div>
-
-          {/* Right: Navigation Controls */}
-          <nav className="flex items-center gap-4 sm:gap-6 text-[15px] font-medium text-[#FDF5E1]">
-            {onOpenFilters && (
-              <button
-                type="button"
-                onClick={onOpenFilters}
-                className="flex items-center gap-2 hover:text-[#EC5A49] transition-colors cursor-pointer whitespace-nowrap"
-                aria-label="Cinema filters"
-              >
-                <SlidersHorizontal className="w-4 h-4 text-[#C9C3B8]" />
-                <span>Filters{hasActiveFilters ? ' •' : ''}</span>
-              </button>
-            )}
-
-            {onOpenStats && (
-              <button
-                type="button"
-                onClick={onOpenStats}
-                className="flex items-center gap-2 hover:text-[#EC5A49] transition-colors cursor-pointer whitespace-nowrap"
-                aria-label="View career game statistics"
-              >
-                <BarChart2 className="w-4 h-4 text-[#C9C3B8]" />
-                <span>Stats</span>
-              </button>
-            )}
-
-            {onOpenHowToPlay && (
-              <button
-                type="button"
-                onClick={onOpenHowToPlay}
-                className="flex items-center gap-2 hover:text-[#EC5A49] transition-colors cursor-pointer whitespace-nowrap"
-                aria-label="How to play guide"
-              >
-                <HelpCircle className="w-4 h-4 text-[#C9C3B8]" />
-                <span>Rules</span>
-              </button>
-            )}
-
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={onToggleSound}
-                className="w-11 h-10 rounded-xl bg-[#1A1A19] border border-white/[0.1] hover:border-white/25 flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
-                aria-label={soundEnabled ? 'Mute sound' : 'Unmute sound'}
-                title={soundEnabled ? 'Mute sound' : 'Unmute sound'}
-              >
-                {soundEnabled ? (
-                  <>
-                    <Volume2 className="w-4 h-4 text-[#FDF5E1]" />
-                    <span className="w-1.5 h-1.5 rounded-full bg-[#EAF18A]" />
-                  </>
-                ) : (
-                  <>
-                    <VolumeX className="w-4 h-4 text-[#EC5A49]" />
-                    <span className="w-1.5 h-1.5 rounded-full bg-[#EC5A49]" />
-                  </>
-                )}
-              </button>
-
-              <button
-                type="button"
-                onClick={onPause}
-                className="w-10 h-10 rounded-xl bg-[#1A1A19] border border-white/[0.1] hover:border-white/25 text-[#FDF5E1] hover:text-[#EC5A49] flex items-center justify-center transition-colors cursor-pointer"
-                aria-label="Pause Game"
-                title="Pause"
-              >
-                <Pause className="w-4 h-4" />
-              </button>
             </div>
-          </nav>
-        </div>
-      </header>
-
-      {/* Sub-Header Row: Mode Title & Score HUD */}
-      <div className="max-w-[1380px] mx-auto w-full px-6 sm:px-10 pt-7 pb-5 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-        {/* Left: Now Guessing Kicker + Mode Heading */}
-        <div>
-          <div className="flex items-center gap-2">
-            <span className="w-1.5 h-1.5 rounded-full bg-[#EC5A49] inline-block" />
-            <span className="font-mono-code text-[11px] tracking-[0.16em] text-[#EC5A49] uppercase font-medium">
-              NOW GUESSING / #{currentRound}
-            </span>
+            <div className="font-cinema text-[18px] sm:text-[22px] text-[#FDF5E1] tracking-[0.02em] mt-1 truncate">
+              {modeTitle}
+            </div>
           </div>
-          <h1 className="font-cinema text-[44px] sm:text-[54px] text-[#FDF5E1] leading-none tracking-[0.015em] mt-1.5">
-            {modeTitle}
-          </h1>
         </div>
 
-        {/* Right: Timer (Speedrun), Total Score, and Playing For Pill */}
-        <div className="flex items-center gap-6 sm:gap-7">
+        <div className="flex items-center gap-2 sm:gap-4">
           {mode === 'speedrun' && timeRemaining !== undefined && (
-            <div className="text-right">
-              <div className="font-mono-code text-[10px] tracking-[0.16em] text-[#EC5A49] uppercase">
-                TIME LEFT
-              </div>
-              <div
-                className={`font-cinema text-[34px] leading-none mt-1 tabular-nums ${
-                  timeRemaining <= 5 ? 'text-[#EC5A49]' : 'text-[#FDF5E1]'
-                }`}
-              >
-                {timeRemaining}s
-              </div>
+            <div
+              className={`h-9 px-2.5 rounded-lg border flex items-center font-cinema text-[22px] leading-none tabular-nums ${
+                timeRemaining <= 5
+                  ? 'border-[#EC5A49] text-[#EC5A49] bg-[#EC5A49]/10'
+                  : 'border-white/[0.12] text-[#FDF5E1]'
+              }`}
+              aria-label={`${timeRemaining} seconds left`}
+            >
+              {timeRemaining}s
             </div>
           )}
 
-          <div className="text-right">
-            <div className="font-mono-code text-[10px] tracking-[0.16em] text-[#8E8A82] uppercase">
-              TOTAL SCORE
+          <div className="text-right leading-none">
+            <div className="hidden sm:block font-mono-code text-[9px] tracking-[0.16em] text-[#8E8A82] uppercase">
+              SCORE
             </div>
-            <div className="font-cinema text-[34px] text-[#FDF5E1] leading-none mt-1 tabular-nums">
+            <div className="font-cinema text-[22px] text-[#FDF5E1] sm:mt-1 tabular-nums">
               {score.toLocaleString()}
             </div>
           </div>
 
-          {/* Playing For Pill Card */}
-          <div className="rounded-2xl bg-[#241715] border border-[#EC5A49]/85 px-5 py-3 flex items-center gap-3.5 min-w-[190px]">
-            {/* 4-point Sparkle with mini plus */}
-            <svg
-              viewBox="0 0 24 24"
-              className="w-5 h-5 text-[#EC5A49] shrink-0"
-              fill="none"
-            >
-              <path
-                d="M11 3L12.8 9.2L19 11L12.8 12.8L11 19L9.2 12.8L3 11L9.2 9.2L11 3Z"
-                stroke="currentColor"
-                strokeWidth="1.8"
-                strokeLinejoin="round"
-              />
-              <path
-                d="M19 3V7M17 5H21"
-                stroke="currentColor"
-                strokeWidth="1.8"
-                strokeLinecap="round"
-              />
+          <div className="h-10 rounded-xl bg-[#241715] border border-[#EC5A49]/85 px-2.5 sm:px-3.5 flex items-center gap-2 leading-none">
+            <svg viewBox="0 0 24 24" className="hidden sm:block w-4 h-4 text-[#EC5A49] shrink-0" fill="none">
+              <path d="M11 3L12.8 9.2L19 11L12.8 12.8L11 19L9.2 12.8L3 11L9.2 9.2L11 3Z" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" />
             </svg>
-
             <div>
-              <div className="font-mono-code text-[10px] tracking-[0.16em] text-[#EC5A49] uppercase leading-none">
+              <div className="hidden sm:block font-mono-code text-[9px] tracking-[0.16em] text-[#EC5A49] uppercase">
                 PLAYING FOR
               </div>
-              <div className="font-cinema text-[28px] sm:text-[30px] text-[#FDF5E1] leading-none tracking-[0.02em] mt-1.5 tabular-nums">
+              <div className="font-cinema text-[18px] sm:text-[20px] text-[#FDF5E1] tracking-[0.02em] sm:mt-0.5 tabular-nums whitespace-nowrap">
                 +{scoreYield} PTS
               </div>
             </div>
           </div>
+
+          <nav className="flex items-center gap-1.5">
+            {onOpenFilters && (
+              <button type="button" onClick={onOpenFilters} className={`hidden md:flex ${iconButton}`} aria-label="Cinema filters" title="Filters">
+                <SlidersHorizontal className="w-4 h-4" />
+                {hasActiveFilters && <span className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-[#EC5A49]" />}
+              </button>
+            )}
+            {onOpenStats && (
+              <button type="button" onClick={onOpenStats} className={`hidden md:flex ${iconButton}`} aria-label="View career game statistics" title="Stats">
+                <BarChart2 className="w-4 h-4" />
+              </button>
+            )}
+            {onOpenHowToPlay && (
+              <button type="button" onClick={onOpenHowToPlay} className={`hidden md:flex ${iconButton}`} aria-label="How to play guide" title="Rules">
+                <HelpCircle className="w-4 h-4" />
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onToggleSound}
+              className={iconButton}
+              aria-label={soundEnabled ? 'Mute sound' : 'Unmute sound'}
+              title={soundEnabled ? 'Mute sound' : 'Unmute sound'}
+            >
+              {soundEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4 text-[#EC5A49]" />}
+            </button>
+            <button type="button" onClick={onPause} className={iconButton} aria-label="Pause Game" title="Pause">
+              <Pause className="w-4 h-4" />
+            </button>
+          </nav>
         </div>
       </div>
-    </div>
+    </header>
   );
 };

@@ -74,7 +74,7 @@ export const FilterModal: React.FC<FilterModalProps> = ({
       onClick={handleClose}
     >
       <div 
-        className="w-full max-w-xl bg-[#181818] border border-white/15 rounded-lg p-6 shadow-2xl relative max-h-[90vh] flex flex-col justify-between overflow-hidden"
+        className="w-full max-w-xl bg-[#181818] border border-white/15 rounded-lg p-6 shadow-2xl relative max-h-[calc(100dvh-2rem)] flex flex-col justify-between overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         <button

@@ -289,10 +289,10 @@ export const MultiplayerArena: React.FC<MultiplayerArenaProps> = ({
   const currentSceneUrl = screenshots[activeSceneTab - 1] || null;
 
   return (
-    <div className="min-h-screen w-full bg-[#141413] text-[#FDF5E1] flex flex-col justify-between select-none">
+    <div className="h-[100dvh] w-full bg-[#141413] text-[#FDF5E1] flex flex-col overflow-hidden select-none">
       {/* Top Authoritative Scoreboard & Timer */}
-      <header className="w-full border-b border-white/[0.08] bg-[#1A1A19]/90 sticky top-0 z-40 backdrop-blur-md">
-        <div className="max-w-[1380px] mx-auto px-4 sm:px-8 h-[74px] flex items-center justify-between gap-4">
+      <header className="w-full shrink-0 border-b border-white/[0.08] bg-[#1A1A19]/90 z-40">
+        <div className="max-w-[1500px] mx-auto px-3 sm:px-6 h-14 flex items-center justify-between gap-2 sm:gap-4">
           {/* Player 1 (You) Score */}
           <div className="flex items-center gap-3 min-w-0">
             <div className="w-10 h-10 rounded-xl bg-[#EC5A49]/20 border border-[#EC5A49]/50 flex items-center justify-center font-cinema text-xl text-[#EC5A49]">
@@ -300,14 +300,14 @@ export const MultiplayerArena: React.FC<MultiplayerArenaProps> = ({
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-1.5">
-                <span className="font-cinema text-lg text-white truncate max-w-[110px] sm:max-w-[160px]">
+                <span className="font-cinema text-base sm:text-lg text-white truncate max-w-[64px] sm:max-w-[160px]">
                   {myPlayer.name}
                 </span>
-                <span className="text-[10px] font-mono-code px-1.5 py-0.5 rounded bg-white/10 text-neutral-300 uppercase">
+                <span className="hidden sm:inline text-[10px] font-mono-code px-1.5 py-0.5 rounded bg-white/10 text-neutral-300 uppercase">
                   You
                 </span>
               </div>
-              <span className="text-[11px] font-mono-code text-[#EC5A49]">
+              <span className="hidden sm:block text-[11px] font-mono-code text-[#EC5A49]">
                 {myPlayer.score} {myPlayer.score === 1 ? 'pt' : 'pts'}
               </span>
             </div>
@@ -316,14 +316,14 @@ export const MultiplayerArena: React.FC<MultiplayerArenaProps> = ({
           {/* Center: Synchronized Match Timer */}
           <div className="flex flex-col items-center">
             <div
-              className={`flex items-center gap-2 px-4 py-1.5 rounded-full border transition-all ${
+              className={`flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-1 rounded-full border transition-all ${
                 secondsRemaining <= 10
                   ? 'bg-red-950/80 border-red-500 text-red-300 animate-pulse'
                   : 'bg-[#252524] border-white/15 text-[#EAF18A]'
               }`}
             >
               <Clock className="w-4 h-4" />
-              <span className="font-mono-code text-lg sm:text-xl font-bold tracking-wider tabular-nums">
+              <span className="font-mono-code text-base sm:text-lg font-bold tracking-wider tabular-nums">
                 {String(Math.floor(secondsRemaining / 60)).padStart(2, '0')}:
                 {String(secondsRemaining % 60).padStart(2, '0')}
               </span>
@@ -337,14 +337,14 @@ export const MultiplayerArena: React.FC<MultiplayerArenaProps> = ({
           <div className="flex items-center gap-3 min-w-0">
             <div className="text-right min-w-0">
               <div className="flex items-center justify-end gap-1.5">
-                <span className="text-[10px] font-mono-code px-1.5 py-0.5 rounded bg-white/10 text-neutral-300 uppercase">
+                <span className="hidden sm:inline text-[10px] font-mono-code px-1.5 py-0.5 rounded bg-white/10 text-neutral-300 uppercase">
                   Opponent
                 </span>
-                <span className="font-cinema text-lg text-white truncate max-w-[110px] sm:max-w-[160px]">
+                <span className="font-cinema text-base sm:text-lg text-white truncate max-w-[64px] sm:max-w-[160px]">
                   {opponent.name}
                 </span>
               </div>
-              <span className="text-[11px] font-mono-code text-[#C2B6EF]">
+              <span className="hidden sm:block text-[11px] font-mono-code text-[#C2B6EF]">
                 {opponent.score} {opponent.score === 1 ? 'pt' : 'pts'}
               </span>
             </div>
@@ -355,7 +355,7 @@ export const MultiplayerArena: React.FC<MultiplayerArenaProps> = ({
             <button
               type="button"
               onClick={onToggleSound}
-              className="w-9 h-9 rounded-xl bg-[#252524] hover:bg-[#333332] border border-white/10 flex items-center justify-center text-neutral-300 hover:text-white transition-colors cursor-pointer ml-1"
+              className="hidden sm:flex w-9 h-9 rounded-xl bg-[#252524] hover:bg-[#333332] border border-white/10 items-center justify-center text-neutral-300 hover:text-white transition-colors cursor-pointer ml-1"
               title={soundEnabled ? 'Mute' : 'Unmute'}
             >
               {soundEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4 text-red-400" />}
@@ -376,7 +376,7 @@ export const MultiplayerArena: React.FC<MultiplayerArenaProps> = ({
       {/* Real-time Event Ticker / Feedback Banner */}
       {feedbackMessage ? (
         <div
-          className={`w-full py-2.5 px-6 text-center text-xs font-mono-code transition-all ${
+          className={`w-full shrink-0 py-1.5 px-4 text-center text-xs font-mono-code truncate transition-all ${
             feedbackMessage.type === 'success'
               ? 'bg-emerald-950/80 border-b border-emerald-500/40 text-emerald-300'
               : feedbackMessage.type === 'info'
@@ -387,25 +387,25 @@ export const MultiplayerArena: React.FC<MultiplayerArenaProps> = ({
           {feedbackMessage.text}
         </div>
       ) : room.recentEvent ? (
-        <div className="w-full py-2 px-6 text-center text-xs font-mono-code bg-[#1F1F1E] border-b border-white/[0.06] text-[#C2BCB0] flex items-center justify-center gap-2">
+        <div className="w-full shrink-0 py-1.5 px-4 text-center text-xs font-mono-code bg-[#1F1F1E] border-b border-white/[0.06] text-[#C2BCB0] flex items-center justify-center gap-2 truncate">
           <Flame className="w-3.5 h-3.5 text-[#EC5A49]" />
           <span>{room.recentEvent.message}</span>
         </div>
       ) : null}
 
       {/* Main Duel Content Area */}
-      <main className="flex-1 w-full max-w-[1380px] mx-auto px-4 sm:px-8 py-5 grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-        {/* Left Clue Scene Display (8 Cols) */}
-        <div className="lg:col-span-8 flex flex-col justify-between">
-          <div className="w-full rounded-[22px] bg-[#1A1A19] border border-white/[0.08] overflow-hidden flex flex-col justify-between h-full">
+      <main className="flex-1 min-h-0 w-full max-w-[1500px] mx-auto px-3 sm:px-6 py-3 lg:py-[clamp(12px,2.2vh,24px)] flex flex-col lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(320px,380px)] gap-3 lg:gap-5">
+        {/* Left Clue Scene Display */}
+        <div className="shrink-0 lg:h-full lg:min-h-0 flex flex-col">
+          <div className="w-full lg:flex-1 lg:min-h-0 rounded-[16px] sm:rounded-[22px] bg-[#1A1A19] border border-white/[0.08] overflow-hidden flex flex-col">
             {/* Clue Header Bar */}
-            <div className="px-5 h-11 flex items-center justify-between border-b border-white/[0.06] bg-[#181817]">
+            <div className="shrink-0 px-3 sm:px-5 h-10 flex items-center justify-between border-b border-white/[0.06] bg-[#181817]">
               <div className="flex items-center gap-2.5">
                 <span className="w-2 h-2 rounded-full bg-[#EC5A49] inline-block" />
                 <span className="font-mono-code text-[12px] tracking-[0.14em] text-[#E6DFD3] uppercase">
                   SCENE {String(activeSceneTab).padStart(2, '0')} / 05
                 </span>
-                <span className="text-xs text-[#8E8A82]">
+                <span className="hidden sm:inline text-xs text-[#8E8A82]">
                   ({revealedSceneCount} of 5 unlocked)
                 </span>
               </div>
@@ -423,7 +423,8 @@ export const MultiplayerArena: React.FC<MultiplayerArenaProps> = ({
             </div>
 
             {/* 16:9 Clue Viewport */}
-            <div className="relative w-full aspect-video bg-[#0E0E0E] flex items-center justify-center overflow-hidden">
+            <div className="relative w-full aspect-video lg:aspect-auto lg:flex-1 lg:min-h-0 lg:[container-type:size] bg-[#0E0E0E] flex items-center justify-center">
+             <div className="relative w-full h-full lg:h-auto lg:w-[min(100cqw,calc(100cqh*16/9))] lg:aspect-video overflow-hidden flex items-center justify-center">
               {currentSceneUrl ? (
                 <>
                   <SceneImage
@@ -444,7 +445,7 @@ export const MultiplayerArena: React.FC<MultiplayerArenaProps> = ({
                 </>
               ) : currentMovie ? (
                 // Fallback rich clue card when TMDB screenshot is loading or offline
-                <div className="p-8 text-center max-w-lg space-y-4">
+                <div className="p-4 sm:p-8 text-center max-w-lg space-y-2 sm:space-y-4">
                   <div className="text-5xl sm:text-6xl tracking-widest animate-pulse">
                     {currentMovie.emojiCryptogram}
                   </div>
@@ -470,10 +471,11 @@ export const MultiplayerArena: React.FC<MultiplayerArenaProps> = ({
                 </div>
               )}
             </div>
+            </div>
 
             {/* Bottom 5-Scene Selector Row */}
-            <div className="px-5 py-3.5 bg-[#181817] border-t border-white/[0.06] flex items-center justify-between gap-3">
-              <div className="flex items-center gap-2">
+            <div className="shrink-0 px-3 sm:px-5 py-2.5 sm:py-3 bg-[#181817] border-t border-white/[0.06] flex items-center justify-between gap-3">
+              <div className="flex items-center gap-1.5 sm:gap-2">
                 {[1, 2, 3, 4, 5].map((step) => {
                   const isUnlocked = step <= revealedSceneCount;
                   const isActive = step === activeSceneTab;
@@ -489,7 +491,7 @@ export const MultiplayerArena: React.FC<MultiplayerArenaProps> = ({
                           setActiveSceneTab(step);
                         }
                       }}
-                      className={`h-10 rounded-xl font-mono-code text-xs px-3.5 flex items-center gap-1.5 transition-all ${
+                      className={`h-9 sm:h-10 min-w-[40px] justify-center rounded-xl font-mono-code text-xs px-2.5 sm:px-3.5 flex items-center gap-1 sm:gap-1.5 transition-all ${
                         isActive
                           ? 'bg-[#EC5A49] text-[#141413] font-bold cursor-pointer'
                           : isUnlocked
@@ -497,7 +499,7 @@ export const MultiplayerArena: React.FC<MultiplayerArenaProps> = ({
                           : 'bg-[#181817] border border-white/5 text-[#5C5852] cursor-not-allowed'
                       }`}
                     >
-                      <span>Scene {step}</span>
+                      <span><span className="hidden sm:inline">Scene </span>{step}</span>
                       {!isUnlocked && <Lock className="w-2.5 h-2.5" />}
                     </button>
                   );
@@ -520,24 +522,24 @@ export const MultiplayerArena: React.FC<MultiplayerArenaProps> = ({
           </div>
         </div>
 
-        {/* Right Guess Input & Buzzer (4 Cols) */}
-        <div className="lg:col-span-4 flex flex-col justify-between">
-          <div className="w-full h-full rounded-[22px] bg-[#1A1A19] border border-white/[0.08] p-5 sm:p-6 flex flex-col justify-between">
+        {/* Right Guess Input & Buzzer */}
+        <div className="flex-1 min-h-0 lg:h-full flex flex-col">
+          <div className="w-full flex-1 min-h-0 rounded-[16px] sm:rounded-[22px] bg-[#1A1A19] border border-white/[0.08] p-3.5 sm:p-5 lg:p-6 flex flex-col">
             {/* Header */}
-            <div>
+            <div className="shrink-0">
               <span className="font-mono-code text-[11px] tracking-[0.16em] text-[#EC5A49] uppercase font-bold">
                 FIRST BUZZ SCORES
               </span>
-              <h2 className="font-cinema text-3xl sm:text-4xl text-white leading-tight mt-1">
+              <h2 className="font-cinema text-2xl sm:text-[clamp(28px,4.4vh,36px)] text-white leading-tight mt-1">
                 GUESS THE TITLE
               </h2>
-              <p className="text-xs text-[#8E8A82] mt-1">
+              <p className="hidden lg:block short:hidden text-xs text-[#8E8A82] mt-1">
                 Type the film title as fast as you can. Autocomplete suggestions will appear as you type.
               </p>
             </div>
 
             {/* Autocomplete Input Box */}
-            <div className="relative my-4">
+            <div className="relative shrink-0 my-3 lg:my-4">
               <div className="relative">
                 <Search className="w-4 h-4 text-neutral-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
@@ -551,7 +553,7 @@ export const MultiplayerArena: React.FC<MultiplayerArenaProps> = ({
                   onFocus={() => setIsOpenDropdown(true)}
                   onKeyDown={handleKeyDown}
                   placeholder="Type movie title..."
-                  className="w-full h-12 pl-10 pr-4 rounded-xl bg-[#121212] border border-white/15 focus:border-[#EC5A49] text-white text-sm placeholder-neutral-500 focus:outline-none transition-colors"
+                  className="w-full h-12 pl-10 pr-4 rounded-xl bg-[#121212] border border-white/15 focus:border-[#EC5A49] text-white text-[16px] sm:text-sm placeholder-neutral-500 focus:outline-none transition-colors"
                 />
               </div>
 
@@ -603,11 +605,11 @@ export const MultiplayerArena: React.FC<MultiplayerArenaProps> = ({
             </div>
 
             {/* Solved Movies Mini-History */}
-            <div className="pt-4 border-t border-white/[0.08]">
-              <span className="font-mono-code text-[10px] uppercase tracking-wider text-[#8E8A82] block mb-2">
+            <div className="flex-1 min-h-0 flex flex-col pt-3 lg:pt-4 border-t border-white/[0.08]">
+              <span className="shrink-0 font-mono-code text-[10px] uppercase tracking-wider text-[#8E8A82] block mb-2">
                 MATCH SOLVE LOG ({room.solvedHistory.length})
               </span>
-              <div className="space-y-1.5 max-h-[160px] overflow-y-auto pr-1">
+              <div className="flex-1 min-h-0 space-y-1.5 overflow-y-auto pr-1">
                 {room.solvedHistory.length === 0 ? (
                   <p className="text-xs text-[#5C5852] italic">
                     No films solved yet. First to answer gets the point!

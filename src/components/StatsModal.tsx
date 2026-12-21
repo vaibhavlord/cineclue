@@ -22,7 +22,7 @@ export const StatsModal: React.FC<StatsModalProps> = ({ stats, onClose }) => {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80">
-      <div className="w-full max-w-md bg-[#181818] border border-white/15 rounded-lg p-6 shadow-2xl relative">
+      <div className="w-full max-w-md max-h-[calc(100dvh-2rem)] overflow-y-auto bg-[#181818] border border-white/15 rounded-lg p-6 shadow-2xl relative">
         <button
           onClick={onClose}
           className="absolute top-4 right-4 text-neutral-400 hover:text-white p-1.5 rounded hover:bg-white/10 transition-colors cursor-pointer"

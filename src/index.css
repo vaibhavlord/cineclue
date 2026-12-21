@@ -1,10 +1,20 @@
 @import "tailwindcss";
 
+/* Height-aware breakpoints: every screen is sized to the window, so layouts also adapt to height */
+@custom-variant short (@media (max-height: 760px));
+@custom-variant tall (@media (min-height: 860px));
+
 @layer base {
   :root {
     --font-cinema: 'Anton', 'Bebas Neue', sans-serif;
     --font-sans: 'Plus Jakarta Sans', sans-serif;
     --font-mono: 'JetBrains Mono', monospace;
+  }
+
+  html,
+  body,
+  #root {
+    height: 100%;
   }
 
   body {

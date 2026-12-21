@@ -153,26 +153,29 @@ export const GuessInput: React.FC<GuessInputProps> = ({
   // Render character slots for movie.title
   const titleCharacters = movie.title.split('');
 
+  const filmStripIcon = (
+    <svg viewBox="0 0 18 18" className="w-4 h-4 text-[#EC5A49] shrink-0" fill="none">
+      <rect x="2" y="2.5" width="14" height="13" rx="2" stroke="currentColor" strokeWidth="1.5" />
+      <path d="M5.5 2.5V15.5M12.5 2.5V15.5M2 6.5H5.5M12.5 6.5H16M2 11.5H5.5M12.5 11.5H16" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+    </svg>
+  );
+
   return (
-    <div className="w-full h-full rounded-[20px] bg-[#1A1A19] border border-white/[0.08] p-6 sm:p-7 flex flex-col select-none">
-      {/* Kicker & Title */}
-      <div>
+    <div className="w-full flex-1 lg:h-full lg:min-h-0 rounded-[16px] sm:rounded-[20px] bg-[#1A1A19] border border-white/[0.08] p-3.5 sm:p-5 lg:p-[clamp(16px,2.6vh,28px)] flex flex-col min-h-0 select-none">
+      {/* Kicker & Title (desktop; phones go straight to the blanks to save height) */}
+      <div className="hidden lg:block shrink-0">
         <div className="font-mono-code text-[11px] tracking-[0.16em] text-[#EC5A49] uppercase font-medium">
           SEEN IT? PROVE IT.
         </div>
-
-        <h2 className="font-cinema text-[42px] sm:text-[46px] text-[#FDF5E1] leading-[0.95] tracking-[0.02em] uppercase mt-2">
+        <h2 className="font-cinema text-[clamp(28px,4.6vh,46px)] text-[#FDF5E1] leading-[0.95] tracking-[0.02em] uppercase mt-1.5">
           NAME THAT FILM.
         </h2>
-
-        <p className="text-[14px] text-[#9A948A] mt-2">
-          One title. Five chances. Make them count.
-        </p>
+        <p className="short:hidden text-[13px] text-[#9A948A] mt-1.5">One title. Five chances. Make them count.</p>
       </div>
 
       {/* Movie Title Letter Blanks Row */}
       <div
-        className="mt-6 mb-3 flex flex-wrap items-end gap-x-2 gap-y-2.5 min-h-[24px]"
+        className="shrink-0 lg:mt-[clamp(10px,2.2vh,22px)] flex flex-wrap items-end gap-x-1.5 sm:gap-x-2 gap-y-2 min-h-[20px]"
         aria-label="Movie title letter blanks"
       >
         {titleCharacters.map((char, idx) => {
@@ -183,10 +186,7 @@ export const GuessInput: React.FC<GuessInputProps> = ({
           const isAlphaNum = /[A-Z0-9]/.test(upper);
           if (!isAlphaNum) {
             return (
-              <span
-                key={idx}
-                className="font-mono-code text-xs text-[#8E8A82] leading-none pb-0.5"
-              >
+              <span key={idx} className="font-mono-code text-xs text-[#8E8A82] leading-none pb-0.5">
                 {char}
               </span>
             );
@@ -200,38 +200,29 @@ export const GuessInput: React.FC<GuessInputProps> = ({
               {upper}
             </span>
           ) : (
-            <span
-              key={idx}
-              className="inline-block w-[11px] h-[2px] bg-[#9A948A] rounded-full"
-            />
+            <span key={idx} className="inline-block w-[11px] h-[2px] bg-[#9A948A] rounded-full" />
           );
         })}
       </div>
 
       {/* 5 Guesses Progress Bars & Counter Row */}
-      <div className="flex items-center justify-between mt-1.5 mb-5">
+      <div className="shrink-0 flex items-center justify-between mt-2.5 mb-2.5 lg:mb-3.5">
         <div className="flex items-center gap-1.5">
-          {Array.from({ length: maxGuesses }).map((_, idx) => {
-            const isUsed = idx < guesses.length;
-            return (
-              <span
-                key={idx}
-                className={`w-6 h-1 rounded-full transition-colors ${
-                  isUsed ? 'bg-[#EC5A49]' : 'bg-[#4A4843]'
-                }`}
-              />
-            );
-          })}
+          {Array.from({ length: maxGuesses }).map((_, idx) => (
+            <span
+              key={idx}
+              className={`w-6 h-1 rounded-full transition-colors ${idx < guesses.length ? 'bg-[#EC5A49]' : 'bg-[#4A4843]'}`}
+            />
+          ))}
         </div>
-
         <div className="font-mono-code text-[11px] tracking-[0.12em] text-[#8E8A82] uppercase tabular-nums">
           {guesses.length} / {maxGuesses} GUESSES
         </div>
       </div>
 
       {/* Search Input & GUESS Button Row */}
-      <div className="relative">
-        <div className="flex items-center gap-2.5">
+      <div className="relative shrink-0">
+        <div className="flex items-center gap-2">
           <div className="relative flex-1">
             <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none">
               <Search className="w-4 h-4 text-[#8E8A82]" />
@@ -247,7 +238,7 @@ export const GuessInput: React.FC<GuessInputProps> = ({
               onFocus={() => setIsOpenDropdown(true)}
               onKeyDown={handleKeyDown}
               placeholder="Guess the movie..."
-              className="w-full h-[50px] pl-10 pr-3.5 rounded-xl bg-[#141413] border border-white/[0.08] focus:border-[#EC5A49]/70 text-[14px] text-[#FDF5E1] placeholder-[#7A756E] focus:outline-none transition-colors"
+              className="w-full h-11 lg:h-12 pl-10 pr-3.5 rounded-xl bg-[#141413] border border-white/[0.08] focus:border-[#EC5A49]/70 text-[16px] sm:text-[14px] text-[#FDF5E1] placeholder-[#7A756E] focus:outline-none transition-colors"
               aria-label="Guess movie title"
               disabled={isGameOver}
             />
@@ -257,33 +248,21 @@ export const GuessInput: React.FC<GuessInputProps> = ({
             type="button"
             onClick={() => handleSubmit()}
             disabled={!hasTypedGuess}
-            className={`h-[50px] px-5 rounded-xl flex items-center justify-center gap-2 transition-all shrink-0 ${
+            className={`h-11 lg:h-12 px-4 sm:px-5 rounded-xl flex items-center justify-center gap-2 transition-all shrink-0 ${
               hasTypedGuess
                 ? 'bg-[#EC5A49] hover:bg-[#F26655] text-[#141413] cursor-pointer'
                 : 'bg-[#30302E] text-[#7A756E] cursor-not-allowed'
             }`}
             aria-label="Submit movie guess"
           >
-            <span className="font-cinema text-[22px] tracking-[0.04em] leading-none">
-              GUESS
-            </span>
-            <svg
-              viewBox="0 0 14 14"
-              className="w-3.5 h-3.5 shrink-0"
-              fill="none"
-            >
-              <path
-                d="M11 3V7.5C11 8.32843 10.3284 9 9.5 9H3M3 9L5.5 6.5M3 9L5.5 11.5"
-                stroke="currentColor"
-                strokeWidth="1.5"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
+            <span className="font-cinema text-[20px] sm:text-[22px] tracking-[0.04em] leading-none">GUESS</span>
+            <svg viewBox="0 0 14 14" className="w-3.5 h-3.5 shrink-0" fill="none">
+              <path d="M11 3V7.5C11 8.32843 10.3284 9 9.5 9H3M3 9L5.5 6.5M3 9L5.5 11.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
             </svg>
           </button>
         </div>
 
-        {/* Autocomplete Dropdown */}
+        {/* Autocomplete Dropdown (overlays the panel, so it never adds page height) */}
         {isOpenDropdown && filteredSuggestions.length > 0 && (
           <div
             ref={dropdownRef}
@@ -296,19 +275,13 @@ export const GuessInput: React.FC<GuessInputProps> = ({
                 onClick={() => handleSubmit(item.title)}
                 onMouseEnter={() => setHighlightedIndex(idx)}
                 className={`w-full text-left px-4 py-2.5 flex items-center justify-between text-sm transition-colors cursor-pointer ${
-                  idx === highlightedIndex
-                    ? 'bg-[#262523] text-[#FDF5E1]'
-                    : 'text-[#C2BCB0] hover:bg-[#20201E]'
+                  idx === highlightedIndex ? 'bg-[#262523] text-[#FDF5E1]' : 'text-[#C2BCB0] hover:bg-[#20201E]'
                 }`}
                 aria-label={`Select ${item.title} (${item.year})`}
               >
-                <span className="font-medium text-[#FDF5E1] truncate">
-                  {item.title}
-                </span>
+                <span className="font-medium text-[#FDF5E1] truncate">{item.title}</span>
                 {item.year > 0 && (
-                  <span className="font-mono-code text-xs text-[#8E8A82] tabular-nums ml-3 shrink-0">
-                    {item.year}
-                  </span>
+                  <span className="font-mono-code text-xs text-[#8E8A82] tabular-nums ml-3 shrink-0">{item.year}</span>
                 )}
               </button>
             ))}
@@ -316,198 +289,106 @@ export const GuessInput: React.FC<GuessInputProps> = ({
         )}
       </div>
 
-      {/* Helper Caption below Input */}
-      <div className="text-[12px] text-[#7A756E] text-center mt-3.5">
-        Enter a movie title to make your guess.
-      </div>
+      {/* Previous guesses take the leftover space */}
+      <div className="flex-1 min-h-0 overflow-y-auto mt-2 space-y-1.5 empty:mt-0">
+        {guesses.map((guess, idx) => (
+          <div
+            key={idx}
+            className="px-3 py-1.5 rounded-lg bg-[#141413] border border-white/[0.07] flex items-center justify-between gap-3 text-xs"
+          >
+            <div className="flex items-center gap-2 min-w-0">
+              {guess.isCorrect ? (
+                <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+              ) : (
+                <X className="w-3.5 h-3.5 text-[#EC5A49] shrink-0" />
+              )}
+              <span className="font-medium text-[#FDF5E1] truncate">{guess.title}</span>
+              {guess.year > 0 && <span className="text-[#7A756E] tabular-nums shrink-0">({guess.year})</span>}
+            </div>
 
-      {/* Previous Guesses History (if any) */}
-      {guesses.length > 0 && (
-        <div className="mt-3 space-y-1.5">
-          {guesses.map((guess, idx) => (
-            <div
-              key={idx}
-              className="px-3.5 py-2 rounded-xl bg-[#141413] border border-white/[0.07] flex items-center justify-between gap-3 text-xs"
-            >
-              <div className="flex items-center gap-2 min-w-0">
-                {guess.isCorrect ? (
-                  <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                ) : (
-                  <X className="w-3.5 h-3.5 text-[#EC5A49] shrink-0" />
-                )}
-                <span className="font-medium text-[#FDF5E1] truncate">
-                  {guess.title}
-                </span>
+            {!guess.isCorrect && (
+              <div className="flex items-center gap-1.5 text-[11px] text-[#8E8A82] shrink-0">
                 {guess.year > 0 && (
-                  <span className="text-[#7A756E] tabular-nums shrink-0">
-                    ({guess.year})
+                  <span>
+                    {guess.yearRelation === 'earlier' ? 'Newer ↑' : guess.yearRelation === 'later' ? 'Older ↓' : 'Exact Year'}
                   </span>
                 )}
+                {guess.genreMatches.length > 0 && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span className="truncate max-w-[110px]">{guess.genreMatches.join(', ')}</span>
+                  </>
+                )}
               </div>
-
-              {!guess.isCorrect && (
-                <div className="flex items-center gap-1.5 text-[11px] text-[#8E8A82] shrink-0">
-                  {guess.year > 0 && (
-                    <span>
-                      {guess.yearRelation === 'earlier'
-                        ? 'Newer ↑'
-                        : guess.yearRelation === 'later'
-                        ? 'Older ↓'
-                        : 'Exact Year'}
-                    </span>
-                  )}
-                  {guess.genreMatches.length > 0 && (
-                    <>
-                      <span aria-hidden="true">·</span>
-                      <span className="truncate max-w-[110px]">
-                        {guess.genreMatches.join(', ')}
-                      </span>
-                    </>
-                  )}
-                </div>
-              )}
-            </div>
-          ))}
-        </div>
-      )}
-
-      {/* Divider */}
-      <div className="border-t border-white/[0.07] my-5" />
+            )}
+          </div>
+        ))}
+      </div>
 
       {/* Need a Clue Section */}
-      <div>
-        <div className="flex items-center justify-between mb-3">
-          <span className="font-mono-code text-[11px] tracking-[0.14em] text-[#9A948A] uppercase">
-            NEED A CLUE?
-          </span>
-          <span className="text-[12px] text-[#7A756E]">
-            A little help. A few points.
-          </span>
-        </div>
-
-        {/* Clue Button 1: Letters (-50 pts) */}
-        <button
-          type="button"
-          onClick={onUnlockLetter}
-          disabled={isGameOver || availableLetterCount === 0}
-          aria-label="Unlock 1 letter in movie title"
-          className="w-full h-[54px] rounded-xl bg-[#161615] hover:bg-[#1F1F1D] border border-white/[0.1] px-4 flex items-center justify-between transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
-        >
-          <div className="flex items-center">
-            <span className="font-sans text-[13px] font-bold text-[#9A948A]">
-              Aa
-            </span>
-            <span className="text-[15px] font-semibold text-[#FDF5E1] ml-3">
-              Letters
-            </span>
-          </div>
-
-          <span className="font-mono-code text-[12px] text-[#9A948A]">
-            -50 pts
-          </span>
-        </button>
-
-        {/* Clue Button 2: Next Scene (-200 pts ->) */}
-        {revealedTiers < 5 ? (
-          <button
-            type="button"
-            onClick={() => {
-              playClueRevealSound();
-              onRevealNextTier();
-            }}
-            disabled={isGameOver}
-            aria-label={`Reveal next screenshot: Scene ${revealedTiers + 1}`}
-            className="w-full h-[54px] rounded-xl bg-[#2B1B18] hover:bg-[#35211D] border border-[#EC5A49]/85 px-4 flex items-center justify-between mt-3 transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
-          >
-            <div className="flex items-center">
-              <svg
-                viewBox="0 0 18 18"
-                className="w-4 h-4 text-[#EC5A49] shrink-0"
-                fill="none"
-              >
-                <rect
-                  x="2"
-                  y="2.5"
-                  width="14"
-                  height="13"
-                  rx="2"
-                  stroke="currentColor"
-                  strokeWidth="1.5"
-                />
-                <path
-                  d="M5.5 2.5V15.5M12.5 2.5V15.5M2 6.5H5.5M12.5 6.5H16M2 11.5H5.5M12.5 11.5H16"
-                  stroke="currentColor"
-                  strokeWidth="1.4"
-                  strokeLinecap="round"
-                />
-              </svg>
-              <span className="text-[15px] font-semibold text-[#EC5A49] ml-3">
-                Next Scene
-              </span>
-            </div>
-
-            <span className="font-mono-code text-[12px] text-[#EC5A49] flex items-center gap-2">
-              <span>-200 pts</span>
-              <span>&rarr;</span>
-            </span>
-          </button>
-        ) : (
+      <div className="shrink-0 border-t border-white/[0.07] mt-2.5 pt-2.5 lg:mt-3.5 lg:pt-3.5">
+        <div className="flex items-center justify-between mb-2">
+          <span className="font-mono-code text-[11px] tracking-[0.14em] text-[#9A948A] uppercase">NEED A CLUE?</span>
           <button
             type="button"
             onClick={onGiveUp}
             disabled={isGameOver}
-            aria-label="Reveal movie name after all 5 scenes"
-            className="w-full h-[54px] rounded-xl bg-[#2B1B18] hover:bg-[#35211D] border border-[#EC5A49]/85 px-4 flex items-center justify-between mt-3 transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+            className="text-[12px] font-medium text-[#9A948A] hover:text-[#EC5A49] flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+            aria-label="Give up and reveal movie"
           >
-            <div className="flex items-center">
-              <svg
-                viewBox="0 0 18 18"
-                className="w-4 h-4 text-[#EC5A49] shrink-0"
-                fill="none"
-              >
-                <rect
-                  x="2"
-                  y="2.5"
-                  width="14"
-                  height="13"
-                  rx="2"
-                  stroke="currentColor"
-                  strokeWidth="1.5"
-                />
-                <path
-                  d="M5.5 2.5V15.5M12.5 2.5V15.5M2 6.5H5.5M12.5 6.5H16M2 11.5H5.5M12.5 11.5H16"
-                  stroke="currentColor"
-                  strokeWidth="1.4"
-                  strokeLinecap="round"
-                />
-              </svg>
-              <span className="text-[15px] font-semibold text-[#EC5A49] ml-3">
-                Reveal Answer
-              </span>
-            </div>
-
-            <span className="font-mono-code text-[12px] text-[#EC5A49] flex items-center gap-2">
-              <span>All 5 Scenes</span>
-              <span>&rarr;</span>
-            </span>
+            <Flag className="w-3.5 h-3.5" />
+            <span>Give Up</span>
           </button>
-        )}
-      </div>
+        </div>
 
-      {/* Bottom Give Up Row */}
-      <div className="mt-5 pt-1 flex items-center justify-between">
-        <span className="text-[13px] text-[#6E6A63]">Not your scene?</span>
+        <div className="grid grid-cols-2 lg:grid-cols-1 lg:short:grid-cols-2 gap-2">
+          <button
+            type="button"
+            onClick={onUnlockLetter}
+            disabled={isGameOver || availableLetterCount === 0}
+            aria-label="Unlock 1 letter in movie title"
+            className="h-11 lg:h-12 rounded-xl bg-[#161615] hover:bg-[#1F1F1D] border border-white/[0.1] px-3 sm:px-4 flex items-center justify-between gap-2 transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+          >
+            <span className="flex items-center gap-2 sm:gap-3 min-w-0">
+              <span className="font-sans text-[13px] font-bold text-[#9A948A]">Aa</span>
+              <span className="text-[14px] sm:text-[15px] font-semibold text-[#FDF5E1] truncate">Letters</span>
+            </span>
+            <span className="font-mono-code text-[11px] sm:text-[12px] text-[#9A948A] whitespace-nowrap">-50</span>
+          </button>
 
-        <button
-          type="button"
-          onClick={onGiveUp}
-          disabled={isGameOver}
-          className="text-[13px] font-medium text-[#9A948A] hover:text-[#EC5A49] flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
-          aria-label="Give up and reveal movie"
-        >
-          <Flag className="w-3.5 h-3.5" />
-          <span>Give Up</span>
-        </button>
+          {revealedTiers < 5 ? (
+            <button
+              type="button"
+              onClick={() => {
+                playClueRevealSound();
+                onRevealNextTier();
+              }}
+              disabled={isGameOver}
+              aria-label={`Reveal next screenshot: Scene ${revealedTiers + 1}`}
+              className="h-11 lg:h-12 rounded-xl bg-[#2B1B18] hover:bg-[#35211D] border border-[#EC5A49]/85 px-3 sm:px-4 flex items-center justify-between gap-2 transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+            >
+              <span className="flex items-center gap-2 sm:gap-3 min-w-0">
+                {filmStripIcon}
+                <span className="text-[14px] sm:text-[15px] font-semibold text-[#EC5A49] truncate">Next Scene</span>
+              </span>
+              <span className="font-mono-code text-[11px] sm:text-[12px] text-[#EC5A49] whitespace-nowrap">-200</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={onGiveUp}
+              disabled={isGameOver}
+              aria-label="Reveal movie name after all 5 scenes"
+              className="h-11 lg:h-12 rounded-xl bg-[#2B1B18] hover:bg-[#35211D] border border-[#EC5A49]/85 px-3 sm:px-4 flex items-center justify-between gap-2 transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+            >
+              <span className="flex items-center gap-2 sm:gap-3 min-w-0">
+                {filmStripIcon}
+                <span className="text-[14px] sm:text-[15px] font-semibold text-[#EC5A49] truncate">Reveal</span>
+              </span>
+              <span className="font-mono-code text-[11px] sm:text-[12px] text-[#EC5A49] whitespace-nowrap">&rarr;</span>
+            </button>
+          )}
+        </div>
       </div>
     </div>
   );
